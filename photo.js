@@ -1,0 +1,38 @@
+// Fotoğrafı küçültüp yazı (data URL) olarak döndürür; ürün başına yaklaşık 20-30 KB.
+export async function shrinkPhoto(blob, max = 400) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.75);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// Açık ürün veritabanı Open Food Facts. İnternete yalnızca barkod numarası gider.
+export async function findOnline(barcode) {
+  if (!/^(\d{8}|\d{13})$/.test(barcode) || barcode.startsWith('2') || !navigator.onLine) return null;
+  try {
+    const signal = AbortSignal.timeout(6000);
+    const fields = 'product_name,product_name_tr,brands,quantity,image_front_url';
+    const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${barcode}?fields=${fields}`, { signal });
+    if (!res.ok) return null;
+    const { product } = await res.json();
+    let name = (product?.product_name_tr || product?.product_name || '').trim();
+    if (!name) return null;
+    if (product.quantity && !name.includes(product.quantity)) name += ` ${product.quantity}`;
+    let photo = null;
+    if (product.image_front_url) {
+      try { photo = await shrinkPhoto(await (await fetch(product.image_front_url, { signal })).blob()); } catch { /* fotoğrafsız devam */ }
+    }
+    return { name: name.slice(0, 120), photo };
+  } catch { return null; }
+}

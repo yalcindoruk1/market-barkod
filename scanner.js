@@ -11,11 +11,13 @@ const REPEAT_MS = 1500; // barkod bu kadar süre görünmezse aynı ürün yenid
 
 export class Scanner {
   constructor(video, onCode, onFailure) {
-    Object.assign(this, { video, onCode, onFailure, paused: false, stream: null, session: 0 });
+    Object.assign(this, { video, onCode, onFailure, stream: null, session: 0 });
     this.canvas = document.createElement('canvas');
     this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
   }
 
+  // Bir pencere açıkken okuma durur.
+  get paused() { return Boolean(document.querySelector('dialog[open]')); }
   get running() { return Boolean(this.stream); }
 
   async start() {

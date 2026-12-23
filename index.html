@@ -21,6 +21,7 @@
         <button id="start" class="primary">Kamerayı aç</button>
       </div>
       <p id="camera-error" class="error" role="alert" hidden></p>
+      <label class="check"><input id="serial" type="checkbox"> Okutunca sepete ekle</label>
       <div id="result" aria-live="polite"></div>
       <form id="manual">
         <label for="manual-code">Barkodu elle yaz</label>
@@ -31,12 +32,24 @@
       </form>
     </section>
 
+    <section id="view-cart" hidden>
+      <h1>Sepet</h1>
+      <ul id="cart-list" class="rows"></ul>
+      <button id="custom-open">Barkodsuz ürün ekle</button>
+      <p class="total"><span>Toplam</span> <strong id="cart-total"></strong></p>
+      <div id="cart-actions">
+        <button id="pay-open" class="primary wide">Satışı tamamla</button>
+        <button id="cart-clear" class="danger wide">Sepeti boşalt</button>
+      </div>
+      <p class="hint">Bu kayıt yazarkasa fişi yerine geçmez.</p>
+    </section>
+
     <section id="view-list" hidden>
       <h1>Ürünler <span id="count"></span></h1>
       <input id="search" type="search" placeholder="Ad veya barkod ara" aria-label="Ürün ara">
-      <ul id="list"></ul>
+      <ul id="list" class="rows"></ul>
       <h2>Yedek</h2>
-      <p class="hint">Ürünler sadece bu telefonda durur. Arada bir yedek al.</p>
+      <p class="hint">Ürünler, satışlar ve veresiyeler sadece bu telefonda durur. Arada bir yedek al.</p>
       <div class="row">
         <button id="export">Yedek al</button>
         <button id="import">Yedekten yükle</button>
@@ -44,26 +57,162 @@
       </div>
       <p id="backup-status" role="status"></p>
     </section>
+
+    <section id="view-credit" hidden>
+      <h1>Veresiye</h1>
+      <p class="total"><span>Toplam alacağın</span> <strong id="credit-total"></strong></p>
+      <input id="credit-search" type="search" placeholder="Müşteri ara" aria-label="Müşteri ara">
+      <ul id="credit-list" class="rows"></ul>
+      <h2>Yeni müşteri</h2>
+      <form id="customer-form">
+        <label for="customer-name">Adı</label>
+        <input id="customer-name" autocomplete="off" required maxlength="80">
+        <label for="customer-phone">Telefonu (istersen)</label>
+        <input id="customer-phone" type="tel" autocomplete="off" maxlength="20">
+        <button class="primary wide">Müşteriyi ekle</button>
+      </form>
+    </section>
+
+    <section id="view-report" hidden>
+      <h1>Rapor</h1>
+      <div id="report-range" class="row">
+        <button data-days="1" aria-pressed="true">Bugün</button>
+        <button data-days="7" aria-pressed="false">7 gün</button>
+        <button data-days="30" aria-pressed="false">30 gün</button>
+      </div>
+      <div class="card">
+        <p class="code">Satış</p>
+        <p id="report-revenue" class="price"></p>
+        <p id="report-count"></p>
+        <p class="profit">Kâr <strong id="report-profit"></strong></p>
+        <p id="report-profit-note" class="hint"></p>
+      </div>
+      <h2>Ödemeler</h2>
+      <ul id="report-payments" class="rows"></ul>
+      <h2>En çok satanlar</h2>
+      <ul id="report-top" class="rows"></ul>
+      <h2>Azalan ürünler</h2>
+      <ul id="report-low" class="rows"></ul>
+      <h2>Son satışlar</h2>
+      <ul id="report-sales" class="rows"></ul>
+    </section>
   </main>
+
+  <div id="update" class="banner" hidden>
+    Yeni sürüm hazır. <button id="update-now">Yenile</button>
+  </div>
+  <p id="toast" class="banner" role="status" hidden></p>
 
   <nav>
     <button data-view="scan" aria-current="page">Okut</button>
+    <button data-view="cart">Sepet <span id="cart-count" hidden></span></button>
     <button data-view="list">Ürünler</button>
+    <button data-view="credit">Veresiye</button>
+    <button data-view="report">Rapor</button>
   </nav>
 
   <dialog id="editor">
-    <form id="edit-form">
+    <form id="edit-form" novalidate>
       <h2 id="edit-title"></h2>
       <p id="edit-code" class="code"></p>
+      <p id="edit-online" class="hint" role="status"></p>
+      <div class="photo-row">
+        <img id="edit-photo" class="photo" alt="Ürün fotoğrafı" hidden>
+        <div>
+          <button type="button" id="photo-pick">Fotoğraf ekle</button>
+          <button type="button" id="photo-clear" class="danger">Fotoğrafı kaldır</button>
+        </div>
+        <input id="photo-file" type="file" accept="image/*" hidden>
+      </div>
       <label for="edit-name">Ürün adı</label>
-      <input id="edit-name" autocomplete="off" required maxlength="120">
-      <label for="edit-price">Fiyat (TL)</label>
-      <input id="edit-price" inputmode="decimal" autocomplete="off" required placeholder="24,50">
+      <input id="edit-name" autocomplete="off" maxlength="120">
+      <label for="edit-price">Satış fiyatı (TL)</label>
+      <input id="edit-price" inputmode="decimal" autocomplete="off" placeholder="24,50">
+      <p class="hint gap">Aşağıdakiler isteğe bağlı.</p>
+      <label for="edit-cost">Alış fiyatı (TL)</label>
+      <input id="edit-cost" inputmode="decimal" autocomplete="off">
+      <div class="two">
+        <div>
+          <label for="edit-stock">Elde kaç adet</label>
+          <input id="edit-stock" inputmode="numeric" autocomplete="off">
+        </div>
+        <div>
+          <label for="edit-min">Kaça inince uyar</label>
+          <input id="edit-min" inputmode="numeric" autocomplete="off">
+        </div>
+      </div>
       <p id="edit-error" class="error" role="alert" hidden></p>
       <button class="primary">Kaydet</button>
-      <button type="button" id="edit-cancel">Vazgeç</button>
+      <button type="button" data-close>Vazgeç</button>
       <button type="button" id="edit-delete" class="danger">Ürünü sil</button>
     </form>
+  </dialog>
+
+  <dialog id="receive">
+    <form id="receive-form" novalidate>
+      <h2>Mal geldi</h2>
+      <p id="receive-name"></p>
+      <label for="receive-qty">Kaç adet geldi</label>
+      <input id="receive-qty" inputmode="numeric" autocomplete="off">
+      <label for="receive-cost">Tanesinin alış fiyatı (istersen)</label>
+      <input id="receive-cost" inputmode="decimal" autocomplete="off">
+      <p id="receive-error" class="error" role="alert" hidden></p>
+      <button class="primary">Stoğa ekle</button>
+      <button type="button" data-close>Vazgeç</button>
+    </form>
+  </dialog>
+
+  <dialog id="custom">
+    <form id="custom-form" novalidate>
+      <h2>Barkodsuz ürün</h2>
+      <label for="custom-price">Tutar (TL)</label>
+      <input id="custom-price" inputmode="decimal" autocomplete="off">
+      <label for="custom-name">Adı (istersen)</label>
+      <input id="custom-name" autocomplete="off" maxlength="120" placeholder="Ekmek">
+      <p id="custom-error" class="error" role="alert" hidden></p>
+      <button class="primary">Sepete ekle</button>
+      <button type="button" data-close>Vazgeç</button>
+    </form>
+  </dialog>
+
+  <dialog id="pay">
+    <h2>Ödeme</h2>
+    <p id="pay-total" class="price"></p>
+    <label for="pay-given">Müşterinin verdiği nakit (para üstü için)</label>
+    <input id="pay-given" inputmode="decimal" autocomplete="off">
+    <p id="pay-change" class="change" role="status"></p>
+    <div class="row">
+      <button id="pay-cash" class="primary">Nakit</button>
+      <button id="pay-card" class="primary">Kart</button>
+    </div>
+    <details id="pay-credit">
+      <summary>Veresiye yaz</summary>
+      <label for="pay-customer">Müşteri</label>
+      <select id="pay-customer"></select>
+      <div id="pay-new-row">
+        <label for="pay-new">Yeni müşterinin adı</label>
+        <input id="pay-new" autocomplete="off" maxlength="80">
+      </div>
+      <button id="pay-credit-save">Veresiye kaydet</button>
+    </details>
+    <p id="pay-error" class="error" role="alert" hidden></p>
+    <button data-close>Vazgeç</button>
+  </dialog>
+
+  <dialog id="account">
+    <h2 id="account-name"></h2>
+    <p id="account-debt" class="change"></p>
+    <form id="account-form" novalidate>
+      <label for="account-amount">Aldığın ödeme (TL)</label>
+      <div class="row">
+        <input id="account-amount" inputmode="decimal" autocomplete="off">
+        <button class="primary">Ödeme al</button>
+      </div>
+    </form>
+    <p id="account-error" class="error" role="alert" hidden></p>
+    <ul id="account-moves" class="rows"></ul>
+    <button data-close>Kapat</button>
+    <button id="account-delete" class="danger">Müşteriyi sil</button>
   </dialog>
 
   <script src="vendor/zxing-reader.js"></script>

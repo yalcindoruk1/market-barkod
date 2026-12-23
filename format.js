@@ -18,3 +18,16 @@ export function normalizeBarcode(text) {
   const t = text.trim();
   return /^\d{12}$/.test(t) ? `0${t}` : t;
 }
+
+// Boş alan "bilinmiyor" demektir (null); geçersiz yazı undefined döner.
+export const optionalPrice = (text) => (text.trim() ? parsePrice(text) ?? undefined : null);
+export function optionalCount(text) {
+  const t = text.trim();
+  if (!t) return null;
+  return /^-?\d{1,6}$/.test(t) ? Number(t) : undefined;
+}
+
+export const isLow = (p) => p.stock != null && p.stock <= (p.minStock ?? 0);
+export const formatTime = (at) =>
+  new Date(at).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+export const fold = (s) => s.toLocaleLowerCase('tr');

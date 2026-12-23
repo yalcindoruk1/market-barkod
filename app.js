@@ -1,14 +1,12 @@
-import { allProducts, getProduct, importProducts, removeProduct, saveProduct } from './store.js';
-import { formatPrice, normalizeBarcode, parsePrice, priceInput } from './format.js';
+import { allProducts, getPhoto, getProduct } from './store.js';
+import { fold, formatPrice, isLow, normalizeBarcode } from './format.js';
 import { Scanner } from './scanner.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, className, text) => {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-};
+import { openEditor, openReceive } from './editor.js';
+import { addToCart, drawCart } from './cart.js';
+import { drawCredit } from './credit.js';
+import { drawReport } from './report.js';
+import './backup.js';
+import { $, button, el } from './ui.js';
 
 /* Ses: iPhone, sesi ancak bir dokunuştan sonra açar. */
 let audio;
@@ -31,7 +29,7 @@ function beep(freq) {
 }
 
 /* Okutma */
-const scanner = new Scanner($('video'), (code) => lookup(code), showCameraError);
+const scanner = new Scanner($('video'), (code) => lookup(code, true), showCameraError);
 let wantCamera = false;
 let lookupId = 0;
 
@@ -70,25 +68,61 @@ function syncCamera() {
 }
 document.addEventListener('visibilitychange', syncCamera);
 
-async function lookup(raw) {
+async function lookup(raw, scanned = false) {
   const id = ++lookupId;
   const barcode = normalizeBarcode(raw);
-  const product = await getProduct(barcode);
+  const [product, photo] = await Promise.all([getProduct(barcode), getPhoto(barcode)]);
   if (id !== lookupId) return;
   beep(product ? 1200 : 400);
-  showResult(barcode, product);
+  showResult(barcode, product, photo);
+  if (product && scanned && $('serial').checked) addToCart(product);
 }
 
-function showResult(barcode, product) {
+function showResult(barcode, product, photo) {
   const card = el('div', product ? 'card' : 'card unknown');
   card.dataset.barcode = barcode;
-  const button = el('button', product ? '' : 'primary', product ? 'Düzenle' : 'Ürünü ekle');
-  button.onclick = () => openEditor(barcode, product);
-  if (product) card.append(el('p', 'name', product.name), el('p', 'price', formatPrice(product.priceKurus)));
-  else card.append(el('p', 'name', 'Bu ürün kayıtlı değil'));
-  card.append(el('p', 'code', barcode), button);
+  if (!product) {
+    card.append(el('p', 'name', 'Bu ürün kayıtlı değil'), el('p', 'code', barcode),
+      button('Ürünü ekle', () => openEditor(barcode), 'primary'));
+    $('result').replaceChildren(card);
+    return;
+  }
+  const top = el('div', 'card-top'), info = el('div', 'item-name');
+  info.append(el('p', 'name', product.name), el('p', 'price', formatPrice(product.priceKurus)));
+  if (product.stock != null) {
+    info.append(el('p', isLow(product) ? 'stock error' : 'stock', `Elde ${product.stock} adet${isLow(product) ? ', azaldı' : ''}`));
+  }
+  info.append(el('p', 'code', barcode));
+  top.append(info);
+  if (photo) {
+    const img = el('img', 'photo');
+    img.src = photo;
+    img.alt = '';
+    top.append(img);
+  }
+  card.append(top, button('Sepete ekle', () => addToCart(product), 'primary wide'));
+  const row = el('div', 'row');
+  row.append(button('Mal geldi', () => openReceive(product)), button('Düzenle', () => openEditor(barcode, product)));
+  card.append(row);
+  if (product.costKurus != null) {
+    // Müşteri görmesin diye alış fiyatı ancak dokununca açılır.
+    const more = el('details');
+    more.append(el('summary', '', 'Alış fiyatını göster'),
+      el('p', '', `Alış ${formatPrice(product.costKurus)}, kâr ${formatPrice(product.priceKurus - product.costKurus)}`));
+    card.append(more);
+  }
   $('result').replaceChildren(card);
 }
+async function refreshResult() {
+  const barcode = $('result').firstChild?.dataset.barcode;
+  if (!barcode) return;
+  const id = ++lookupId;
+  const [product, photo] = await Promise.all([getProduct(barcode), getPhoto(barcode)]);
+  if (id === lookupId) showResult(barcode, product, photo);
+}
+
+$('serial').checked = localStorage.getItem('barkod-seri') === '1';
+$('serial').onchange = () => localStorage.setItem('barkod-seri', $('serial').checked ? '1' : '0');
 
 $('manual').onsubmit = (e) => {
   e.preventDefault();
@@ -99,60 +133,7 @@ $('manual').onsubmit = (e) => {
   lookup(code);
 };
 
-/* Ürün ekleme ve düzenleme */
-let editing = null;
-let deleteArmed = false;
-
-function openEditor(barcode, product) {
-  editing = barcode;
-  deleteArmed = false;
-  scanner.paused = true;
-  $('edit-title').textContent = product ? 'Ürünü düzenle' : 'Yeni ürün';
-  $('edit-code').textContent = barcode;
-  $('edit-name').value = product?.name ?? '';
-  $('edit-price').value = product ? priceInput(product.priceKurus) : '';
-  $('edit-error').hidden = true;
-  $('edit-delete').hidden = !product;
-  $('edit-delete').textContent = 'Ürünü sil';
-  $('editor').showModal();
-}
-$('editor').onclose = () => { scanner.paused = false; };
-$('edit-cancel').onclick = () => $('editor').close();
-
-function editError(text) {
-  $('edit-error').textContent = text;
-  $('edit-error').hidden = false;
-}
-async function finishEdit(action) {
-  try { await action(); } catch {
-    editError('Kaydedilemedi. Telefonda boş yer olduğundan emin olup tekrar dene.');
-    return;
-  }
-  const barcode = editing;
-  $('editor').close();
-  if (!$('view-list').hidden) await drawList();
-  if ($('result').firstChild?.dataset.barcode === barcode) showResult(barcode, await getProduct(barcode));
-}
-$('edit-form').onsubmit = (e) => {
-  e.preventDefault();
-  const name = $('edit-name').value.trim();
-  const priceKurus = parsePrice($('edit-price').value);
-  if (!name) return editError('Ürün adını yaz.');
-  if (!priceKurus) return editError('Fiyatı 24,50 gibi yaz.');
-  navigator.storage?.persist?.().catch(() => {});
-  finishEdit(() => saveProduct({ barcode: editing, name, priceKurus }));
-};
-$('edit-delete').onclick = () => {
-  if (!deleteArmed) {
-    deleteArmed = true;
-    $('edit-delete').textContent = 'Silmek için tekrar dokun';
-    return;
-  }
-  finishEdit(() => removeProduct(editing));
-};
-
 /* Ürün listesi */
-const fold = (s) => s.toLocaleLowerCase('tr');
 async function drawList() {
   const products = await allProducts();
   const q = fold($('search').value.trim());
@@ -161,12 +142,11 @@ async function drawList() {
     .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   $('count').textContent = `(${products.length})`;
   $('list').replaceChildren(...shown.map((p) => {
-    const li = el('li'), button = el('button');
+    const li = el('li'), b = button('', () => openEditor(p.barcode, p));
     const left = el('span', 'item-name', p.name);
-    left.append(el('span', 'code', p.barcode));
-    button.append(left, el('span', 'item-price', formatPrice(p.priceKurus)));
-    button.onclick = () => openEditor(p.barcode, p);
-    li.append(button);
+    left.append(el('span', isLow(p) ? 'code error' : 'code', p.stock == null ? p.barcode : `Elde ${p.stock} adet`));
+    b.append(left, el('span', 'item-price', formatPrice(p.priceKurus)));
+    li.append(b);
     return li;
   }));
   if (!shown.length) {
@@ -175,53 +155,26 @@ async function drawList() {
 }
 $('search').oninput = drawList;
 
-/* Yedek */
-$('export').onclick = async () => {
-  const products = await allProducts();
-  const name = `market-barkod-${new Date().toLocaleDateString('sv')}.json`;
-  const file = new File([JSON.stringify({ version: 1, products }, null, 2)], name, { type: 'application/json' });
-  if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
-    try { await navigator.share({ files: [file] }); return; } catch (err) {
-      if (err.name === 'AbortError') return;
-    }
-  }
-  const a = el('a');
-  a.href = URL.createObjectURL(file);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-};
-$('import').onclick = () => $('import-file').click();
-$('import-file').onchange = async (e) => {
-  const [file] = e.target.files;
-  e.target.value = '';
-  if (!file) return;
-  const status = $('backup-status');
-  try {
-    const { products } = JSON.parse(await file.text());
-    const clean = products.map(({ barcode, name, priceKurus, updatedAt }) => {
-      if (typeof barcode !== 'string' || !barcode || typeof name !== 'string' || !name ||
-          !Number.isInteger(priceKurus) || priceKurus <= 0) throw new Error('bad product');
-      return { barcode, name, priceKurus, updatedAt: Number(updatedAt) || Date.now() };
-    });
-    await importProducts(clean);
-    status.textContent = `${clean.length} ürün yüklendi.`;
-    await drawList();
-  } catch {
-    status.textContent = 'Bu dosya yüklenemedi. Hiçbir ürün değişmedi.';
-  }
-};
-
 /* Sekmeler */
-document.querySelectorAll('nav button').forEach((button) => {
-  button.onclick = () => {
+const VIEWS = { scan: refreshResult, cart: drawCart, list: drawList, credit: drawCredit, report: drawReport };
+let view = 'scan';
+document.querySelectorAll('nav button').forEach((b) => {
+  b.onclick = () => {
+    view = b.dataset.view;
     document.querySelector('nav [aria-current]').removeAttribute('aria-current');
-    button.setAttribute('aria-current', 'page');
-    $('view-scan').hidden = button.dataset.view !== 'scan';
-    $('view-list').hidden = button.dataset.view !== 'list';
-    if (button.dataset.view === 'list') drawList();
+    b.setAttribute('aria-current', 'page');
+    for (const name of Object.keys(VIEWS)) $(`view-${name}`).hidden = name !== view;
+    scrollTo(0, 0);
+    VIEWS[view]();
     syncCamera();
   };
 });
+document.addEventListener('data-changed', () => VIEWS[view]());
 
-navigator.serviceWorker?.register('sw.js').catch(() => {});
+/* Güncelleme */
+if (navigator.serviceWorker) {
+  const hadVersion = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => { $('update').hidden = !hadVersion; });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+$('update-now').onclick = () => location.reload();
