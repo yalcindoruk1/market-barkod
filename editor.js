@@ -36,7 +36,7 @@ export async function openEditor(barcode, product) {
   if (!found) { $('edit-online').textContent = 'İnternette bulunamadı, adını sen yaz.'; return; }
   if (!$('edit-name').value) $('edit-name').value = found.name;
   if (!editing.photo && found.photo) setPhoto(found.photo);
-  $('edit-online').textContent = 'Ad ve fotoğraf Open Food Facts’ten geldi. Kontrol et, yanlışsa düzelt.';
+  $('edit-online').textContent = `${found.photo ? 'Ad ve fotoğraf' : 'Ad'} Open Food Facts’ten geldi. Kontrol et, yanlışsa düzelt.`;
 }
 $('editor').addEventListener('close', () => { editing = null; });
 

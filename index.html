@@ -13,79 +13,81 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <svg hidden>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9v6M12 9v6M16 9v6"/></symbol>
+    <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 11h10l2-8H6.3"/><circle cx="9" cy="19" r="1.3"/><circle cx="16.5" cy="19" r="1.3"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+    <symbol id="i-credit" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M10 8h5M10 12h5"/></symbol>
+    <symbol id="i-report" viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/></symbol>
+    <symbol id="i-in" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4 20h16"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></symbol>
+  </svg>
   <main>
     <section id="view-scan">
+      <h1 class="visually-hidden">Okut</h1>
+      <div id="mode" class="segments" role="group" aria-label="Okutunca ne olsun">
+        <button data-mode="price">Fiyat bak</button>
+        <button data-mode="sale">Satış yap</button>
+      </div>
       <div id="camera">
         <video id="video" playsinline muted></video>
         <div id="guide" hidden></div>
         <button id="start" class="primary">Kamerayı aç</button>
       </div>
       <p id="camera-error" class="error" role="alert" hidden></p>
-      <label class="check"><input id="serial" type="checkbox"> Okutunca sepete ekle</label>
       <div id="result" aria-live="polite"></div>
-      <form id="manual">
-        <label for="manual-code">Barkodu elle yaz</label>
-        <div class="row">
-          <input id="manual-code" inputmode="numeric" autocomplete="off" placeholder="8690000000000">
-          <button>Bul</button>
-        </div>
+      <form id="manual" class="row">
+        <input id="manual-code" inputmode="numeric" autocomplete="off" placeholder="Barkodu elle yaz" aria-label="Barkodu elle yaz">
+        <button>Bul</button>
       </form>
+      <button id="cart-bar" class="primary" hidden><span id="cart-bar-text"></span><span>Sepete git</span></button>
     </section>
 
     <section id="view-cart" hidden>
-      <h1>Sepet</h1>
+      <header><h1>Sepet</h1><button id="cart-clear" class="plain danger">Boşalt</button></header>
       <ul id="cart-list" class="rows"></ul>
-      <button id="custom-open">Barkodsuz ürün ekle</button>
-      <p class="total"><span>Toplam</span> <strong id="cart-total"></strong></p>
-      <div id="cart-actions">
-        <button id="pay-open" class="primary wide">Satışı tamamla</button>
-        <button id="cart-clear" class="danger wide">Sepeti boşalt</button>
+      <button id="custom-open" class="wide">Barkodsuz ürün ekle</button>
+      <p class="hint gap">Bu kayıt yazarkasa fişi yerine geçmez.</p>
+      <div id="cart-foot">
+        <p class="total"><span>Toplam</span> <strong id="cart-total"></strong></p>
+        <button id="pay-open" class="primary">Satışı tamamla</button>
       </div>
-      <p class="hint">Bu kayıt yazarkasa fişi yerine geçmez.</p>
     </section>
 
     <section id="view-list" hidden>
-      <h1>Ürünler <span id="count"></span></h1>
+      <header><h1>Ürünler <span id="count"></span></h1><button id="backup-open" class="plain">Yedek</button></header>
       <input id="search" type="search" placeholder="Ad veya barkod ara" aria-label="Ürün ara">
-      <ul id="list" class="rows"></ul>
-      <h2>Yedek</h2>
-      <p class="hint">Ürünler, satışlar ve veresiyeler sadece bu telefonda durur. Arada bir yedek al.</p>
-      <div class="row">
-        <button id="export">Yedek al</button>
-        <button id="import">Yedekten yükle</button>
-        <input id="import-file" type="file" accept=".json,application/json" hidden>
+      <div id="filter" class="segments" role="group" aria-label="Filtre">
+        <button data-low="" aria-pressed="true">Tümü</button>
+        <button data-low="1" aria-pressed="false">Azalanlar <span id="low-count"></span></button>
       </div>
-      <p id="backup-status" role="status"></p>
+      <ul id="list" class="rows"></ul>
     </section>
 
     <section id="view-credit" hidden>
-      <h1>Veresiye</h1>
-      <p class="total"><span>Toplam alacağın</span> <strong id="credit-total"></strong></p>
+      <header><h1>Veresiye</h1><button id="customer-open" class="plain">Yeni müşteri</button></header>
+      <div class="tile"><p class="code">Toplam alacağın</p><p id="credit-total" class="figure"></p></div>
       <input id="credit-search" type="search" placeholder="Müşteri ara" aria-label="Müşteri ara">
       <ul id="credit-list" class="rows"></ul>
-      <h2>Yeni müşteri</h2>
-      <form id="customer-form">
-        <label for="customer-name">Adı</label>
-        <input id="customer-name" autocomplete="off" required maxlength="80">
-        <label for="customer-phone">Telefonu (istersen)</label>
-        <input id="customer-phone" type="tel" autocomplete="off" maxlength="20">
-        <button class="primary wide">Müşteriyi ekle</button>
-      </form>
     </section>
 
     <section id="view-report" hidden>
       <h1>Rapor</h1>
-      <div id="report-range" class="row">
+      <div id="report-range" class="segments" role="group" aria-label="Süre">
         <button data-days="1" aria-pressed="true">Bugün</button>
         <button data-days="7" aria-pressed="false">7 gün</button>
         <button data-days="30" aria-pressed="false">30 gün</button>
       </div>
-      <div class="card">
-        <p class="code">Satış</p>
-        <p id="report-revenue" class="price"></p>
-        <p id="report-count"></p>
-        <p class="profit">Kâr <strong id="report-profit"></strong></p>
-        <p id="report-profit-note" class="hint"></p>
+      <div class="two tiles">
+        <div class="tile"><p class="code">Satış</p><p id="report-revenue" class="figure"></p><p id="report-count" class="code"></p></div>
+        <div class="tile"><p class="code">Kâr</p><p id="report-profit" class="figure"></p><p class="code">Giderler hariç</p></div>
+      </div>
+      <p id="report-profit-note" class="hint"></p>
+      <div id="report-chart" hidden>
+        <h2>Günlük satış</h2>
+        <p id="chart-value" role="status"></p>
+        <div id="chart-bars"></div>
+        <p id="chart-axis" class="code"></p>
       </div>
       <h2>Ödemeler</h2>
       <ul id="report-payments" class="rows"></ul>
@@ -104,11 +106,11 @@
   <p id="toast" class="banner" role="status" hidden></p>
 
   <nav>
-    <button data-view="scan" aria-current="page">Okut</button>
-    <button data-view="cart">Sepet <span id="cart-count" hidden></span></button>
-    <button data-view="list">Ürünler</button>
-    <button data-view="credit">Veresiye</button>
-    <button data-view="report">Rapor</button>
+    <button data-view="scan" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg>Okut</button>
+    <button data-view="cart"><svg class="icon" aria-hidden="true"><use href="#i-cart"/></svg>Sepet <span id="cart-count" hidden></span></button>
+    <button data-view="list"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Ürünler</button>
+    <button data-view="credit"><svg class="icon" aria-hidden="true"><use href="#i-credit"/></svg>Veresiye</button>
+    <button data-view="report"><svg class="icon" aria-hidden="true"><use href="#i-report"/></svg>Rapor</button>
   </nav>
 
   <dialog id="editor">
@@ -213,6 +215,29 @@
     <ul id="account-moves" class="rows"></ul>
     <button data-close>Kapat</button>
     <button id="account-delete" class="danger">Müşteriyi sil</button>
+  </dialog>
+
+  <dialog id="customer">
+    <form id="customer-form" novalidate>
+      <h2>Yeni müşteri</h2>
+      <label for="customer-name">Adı</label>
+      <input id="customer-name" autocomplete="off" maxlength="80">
+      <label for="customer-phone">Telefonu (istersen)</label>
+      <input id="customer-phone" type="tel" autocomplete="off" maxlength="20">
+      <p id="customer-error" class="error" role="alert" hidden></p>
+      <button class="primary">Müşteriyi ekle</button>
+      <button type="button" data-close>Vazgeç</button>
+    </form>
+  </dialog>
+
+  <dialog id="backup">
+    <h2>Yedek</h2>
+    <p class="hint">Ürünler, satışlar ve veresiyeler sadece bu telefonda durur. Arada bir yedek al. Dosyada müşteri borçları da var, kimseyle paylaşma.</p>
+    <button id="export" class="primary">Yedek al</button>
+    <button id="import">Yedekten yükle</button>
+    <input id="import-file" type="file" accept=".json,application/json" hidden>
+    <p id="backup-status" role="status"></p>
+    <button data-close>Kapat</button>
   </dialog>
 
   <script src="vendor/zxing-reader.js"></script>

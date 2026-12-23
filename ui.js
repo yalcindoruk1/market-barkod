@@ -12,6 +12,19 @@ export const button = (text, onclick, className) => {
   return b;
 };
 
+export const icon = (name) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+};
+// Yan yana seçeneklerden birini işaretler.
+export const press = (group, chosen) =>
+  $(group).querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === chosen)));
+
 // Veri değişince ekranda açık olan sekme kendini yeniler.
 export const changed = () => document.dispatchEvent(new Event('data-changed'));
 

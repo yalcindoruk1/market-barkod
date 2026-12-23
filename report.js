@@ -1,6 +1,6 @@
 import { allPayments, allProducts, cancelSale, customerAccounts, salesSince } from './store.js';
-import { formatPrice, formatTime, isLow } from './format.js';
-import { $, button, changed, confirmTap, el, saving } from './ui.js';
+import { formatPrice, formatTime, isLow, stockText } from './format.js';
+import { $, button, changed, confirmTap, el, press, saving } from './ui.js';
 
 const PAYMENT = { cash: 'Nakit', card: 'Kart', credit: 'Veresiye' };
 let days = 1;
@@ -11,6 +11,40 @@ const row = (label, value) => {
   return li;
 };
 const fill = (id, nodes, empty) => $(id).replaceChildren(...(nodes.length ? nodes : [el('li', 'hint', empty)]));
+
+// Gün başına bir sütun; dokununca o günün tutarı üstte yazar.
+function drawChart(from, sales) {
+  $('report-chart').hidden = days === 1;
+  if (days === 1) return;
+  const list = Array.from({ length: days }, (_, i) => {
+    const d = new Date(from);
+    d.setDate(d.getDate() + i);
+    return { date: d, key: d.toDateString(), sum: 0 };
+  });
+  const byKey = new Map(list.map((d) => [d.key, d]));
+  for (const s of sales) {
+    const day = byKey.get(new Date(s.at).toDateString());
+    if (day) day.sum += s.totalKurus;
+  }
+  const max = Math.max(1, ...list.map((d) => d.sum));
+  const name = (d) => d.date.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'short' });
+  const bars = list.map((d) => {
+    const bar = el('span');
+    bar.style.height = `${d.sum / max * 100}%`;
+    const b = button('', () => select(d, b));
+    b.setAttribute('aria-label', `${name(d)}: ${formatPrice(d.sum)}`);
+    b.append(bar);
+    return b;
+  });
+  const select = (d, b) => {
+    $('chart-value').replaceChildren(`${name(d)}: `, el('strong', '', formatPrice(d.sum)));
+    bars.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  };
+  $('chart-bars').replaceChildren(...bars);
+  const short = (d) => d.date.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+  $('chart-axis').replaceChildren(el('span', '', short(list[0])), el('span', '', 'Bugün'));
+  select(list.at(-1), bars.at(-1));
+}
 
 export async function drawReport() {
   const from = new Date();
@@ -41,6 +75,8 @@ export async function drawReport() {
   $('report-profit-note').textContent = unknownCost
     ? `${formatPrice(unknownCost)} tutarında satış hesapta yok, çünkü alış fiyatı girilmemiş.` : '';
 
+  drawChart(from, valid);
+
   const collected = payments.filter((p) => p.at >= from.getTime()).reduce((sum, p) => sum + p.amountKurus, 0);
   $('report-payments').replaceChildren(
     ...Object.entries(PAYMENT).map(([k, label]) => row(label, formatPrice(byPayment[k]))),
@@ -49,7 +85,7 @@ export async function drawReport() {
   fill('report-top', [...byProduct.values()].sort((a, b) => b.qty - a.qty).slice(0, 5)
     .map((p) => row(p.name, `${p.qty} adet`)), 'Bu sürede satış yok.');
   fill('report-low', products.filter(isLow).sort((a, b) => a.stock - b.stock)
-    .map((p) => row(p.name, `${p.stock} adet`)), 'Azalan ürün yok.');
+    .map((p) => row(p.name, stockText(p))), 'Azalan ürün yok.');
 
   const names = new Map(accounts.map((a) => [a.id, a.name]));
   fill('report-sales', sales.sort((a, b) => b.at - a.at).slice(0, 50).map((s) => {
@@ -69,7 +105,7 @@ export async function drawReport() {
 document.querySelectorAll('#report-range button').forEach((b) => {
   b.onclick = () => {
     days = Number(b.dataset.days);
-    document.querySelectorAll('#report-range button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    press('report-range', b);
     drawReport();
   };
 });

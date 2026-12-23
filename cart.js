@@ -11,13 +11,24 @@ try { cart = JSON.parse(localStorage.getItem(KEY)) ?? []; } catch { /* boş sepe
 const total = (lines) => lines.reduce((sum, l) => sum + l.qty * l.priceKurus, 0);
 const setPaying = (on) => document.querySelectorAll('#pay button').forEach((b) => { b.disabled = on; });
 
-function store() {
+function saveCart() {
   localStorage.setItem(KEY, JSON.stringify(cart));
   const n = cart.reduce((sum, l) => sum + l.qty, 0);
   $('cart-count').textContent = n || '';
   $('cart-count').hidden = !n;
 }
+function store() {
+  saveCart();
+  drawCartBar();
+}
 store();
+
+// Satış modunda Okut ekranının altındaki özet
+export async function drawCartBar() {
+  const rows = document.body.dataset.mode === 'sale' ? await lines() : [];
+  $('cart-bar').hidden = !rows.length;
+  $('cart-bar-text').textContent = `${rows.reduce((sum, r) => sum + r.qty, 0)} ürün, ${formatPrice(total(rows))}`;
+}
 
 export function addToCart(product) {
   const line = cart.find((l) => l.barcode === product.barcode);
@@ -30,7 +41,7 @@ export function addToCart(product) {
 async function lines() {
   const products = new Map((await allProducts()).map((p) => [p.barcode, p]));
   const kept = cart.filter((l) => !l.barcode || products.has(l.barcode));
-  if (kept.length !== cart.length) { cart = kept; store(); }
+  if (kept.length !== cart.length) { cart = kept; saveCart(); }
   return cart.map((l) => {
     const p = l.barcode ? products.get(l.barcode) : l;
     return { line: l, barcode: l.barcode ?? null, name: p.name, qty: l.qty,
@@ -59,9 +70,9 @@ export async function drawCart() {
     li.append(info, qty, el('strong', 'item-price', formatPrice(r.qty * r.priceKurus)));
     return li;
   }));
-  if (!rows.length) $('cart-list').append(el('li', 'hint', 'Sepet boş. Ürünü okutup “Sepete ekle”ye bas.'));
+  if (!rows.length) $('cart-list').append(el('li', 'hint', 'Sepet boş. Ürünü okutup “Sepete ekle”ye bas ya da “Satış yap”ı seç.'));
   $('cart-total').textContent = formatPrice(total(rows));
-  $('cart-actions').hidden = !rows.length;
+  $('cart-foot').hidden = $('cart-clear').hidden = !rows.length;
 }
 confirmTap($('cart-clear'), () => { cart = []; store(); drawCart(); });
 

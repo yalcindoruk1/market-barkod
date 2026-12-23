@@ -20,19 +20,24 @@ export async function drawCredit() {
     return li;
   }));
   if (!shown.length) {
-    $('credit-list').append(el('li', 'hint', accounts.length ? 'Eşleşen müşteri yok.' : 'Henüz müşteri yok. Aşağıdan ekle ya da satışta “Veresiye”yi seç.'));
+    $('credit-list').append(el('li', 'hint', accounts.length ? 'Eşleşen müşteri yok.' : 'Henüz müşteri yok. “Yeni müşteri”ye basıp ekle ya da satışta “Veresiye”yi seç.'));
   }
   const current = accounts.find((a) => a.id === openId);
   if (current && $('account').open) fillAccount(current);
 }
 $('credit-search').oninput = drawCredit;
 
+$('customer-open').onclick = () => {
+  $('customer-form').reset();
+  showError('customer-error');
+  $('customer').showModal();
+};
 $('customer-form').onsubmit = async (e) => {
   e.preventDefault();
   const name = $('customer-name').value.trim();
-  if (!name) return;
-  if (await saving(null, () => addCustomer(name, $('customer-phone').value.trim()))) {
-    e.target.reset();
+  if (!name) return showError('customer-error', 'Müşterinin adını yaz.');
+  if (await saving('customer-error', () => addCustomer(name, $('customer-phone').value.trim()))) {
+    $('customer').close();
     changed();
   }
 };

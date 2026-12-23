@@ -1,12 +1,12 @@
 import { allProducts, getPhoto, getProduct } from './store.js';
-import { fold, formatPrice, isLow, normalizeBarcode } from './format.js';
+import { fold, formatPrice, isLow, normalizeBarcode, stockText } from './format.js';
 import { Scanner } from './scanner.js';
 import { openEditor, openReceive } from './editor.js';
-import { addToCart, drawCart } from './cart.js';
+import { addToCart, drawCart, drawCartBar } from './cart.js';
 import { drawCredit } from './credit.js';
 import { drawReport } from './report.js';
 import './backup.js';
-import { $, button, el } from './ui.js';
+import { $, button, el, icon, press } from './ui.js';
 
 /* Ses: iPhone, sesi ancak bir dokunuştan sonra açar. */
 let audio;
@@ -29,7 +29,7 @@ function beep(freq) {
 }
 
 /* Okutma */
-const scanner = new Scanner($('video'), (code) => lookup(code, true), showCameraError);
+const scanner = new Scanner($('video'), (code) => lookup(code), showCameraError);
 let wantCamera = false;
 let lookupId = 0;
 
@@ -68,14 +68,14 @@ function syncCamera() {
 }
 document.addEventListener('visibilitychange', syncCamera);
 
-async function lookup(raw, scanned = false) {
+async function lookup(raw) {
   const id = ++lookupId;
   const barcode = normalizeBarcode(raw);
   const [product, photo] = await Promise.all([getProduct(barcode), getPhoto(barcode)]);
   if (id !== lookupId) return;
   beep(product ? 1200 : 400);
   showResult(barcode, product, photo);
-  if (product && scanned && $('serial').checked) addToCart(product);
+  if (product && document.body.dataset.mode === 'sale') addToCart(product);
 }
 
 function showResult(barcode, product, photo) {
@@ -88,10 +88,8 @@ function showResult(barcode, product, photo) {
     return;
   }
   const top = el('div', 'card-top'), info = el('div', 'item-name');
-  info.append(el('p', 'name', product.name), el('p', 'price', formatPrice(product.priceKurus)));
-  if (product.stock != null) {
-    info.append(el('p', isLow(product) ? 'stock error' : 'stock', `Elde ${product.stock} adet${isLow(product) ? ', azaldı' : ''}`));
-  }
+  info.append(el('p', 'name', product.name));
+  if (product.stock != null) info.append(el('p', isLow(product) ? 'stock error' : 'stock', stockText(product)));
   info.append(el('p', 'code', barcode));
   top.append(info);
   if (photo) {
@@ -100,10 +98,16 @@ function showResult(barcode, product, photo) {
     img.alt = '';
     top.append(img);
   }
-  card.append(top, button('Sepete ekle', () => addToCart(product), 'primary wide'));
-  const row = el('div', 'row');
-  row.append(button('Mal geldi', () => openReceive(product)), button('Düzenle', () => openEditor(barcode, product)));
-  card.append(row);
+  const action = (name, label, onclick) => {
+    const b = button('', onclick);
+    b.append(icon(name), label);
+    return b;
+  };
+  const actions = el('div', 'actions');
+  actions.append(action('cart', 'Sepete ekle', () => addToCart(product)),
+    action('in', 'Mal geldi', () => openReceive(product)),
+    action('edit', 'Düzenle', () => openEditor(barcode, product)));
+  card.append(top, el('p', 'price', formatPrice(product.priceKurus)), actions);
   if (product.costKurus != null) {
     // Müşteri görmesin diye alış fiyatı ancak dokununca açılır.
     const more = el('details');
@@ -121,8 +125,16 @@ async function refreshResult() {
   if (id === lookupId) showResult(barcode, product, photo);
 }
 
-$('serial').checked = localStorage.getItem('barkod-seri') === '1';
-$('serial').onchange = () => localStorage.setItem('barkod-seri', $('serial').checked ? '1' : '0');
+/* Fiyat bak: yalnızca gösterir. Satış yap: okutulan ürün doğrudan sepete girer. */
+function setMode(mode) {
+  document.body.dataset.mode = mode;
+  localStorage.setItem('barkod-seri', mode === 'sale' ? '1' : '0');
+  press('mode', $('mode').querySelector(`[data-mode="${mode}"]`));
+  drawCartBar();
+}
+$('mode').querySelectorAll('button').forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
+setMode(localStorage.getItem('barkod-seri') === '1' ? 'sale' : 'price');
+$('cart-bar').onclick = () => openView('cart');
 
 $('manual').onsubmit = (e) => {
   e.preventDefault();
@@ -134,41 +146,71 @@ $('manual').onsubmit = (e) => {
 };
 
 /* Ürün listesi */
+let onlyLow = false;
+// Fotoğraflar satır ekrana yaklaşınca okunur; yüzlerce üründe liste yavaşlamasın.
+const thumbs = new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries) {
+    if (!isIntersecting) continue;
+    thumbs.unobserve(target);
+    getPhoto(target.dataset.barcode).then((photo) => {
+      if (!photo) return;
+      const img = el('img');
+      img.src = photo;
+      img.alt = '';
+      target.replaceChildren(img);
+    }).catch(() => {});
+  }
+}, { rootMargin: '300px' });
+
 async function drawList() {
   const products = await allProducts();
   const q = fold($('search').value.trim());
-  const shown = products
+  const low = products.filter(isLow);
+  const shown = (onlyLow ? low : products)
     .filter((p) => fold(p.name).includes(q) || p.barcode.includes(q))
     .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   $('count').textContent = `(${products.length})`;
+  $('low-count').textContent = low.length ? `(${low.length})` : '';
+  thumbs.disconnect();
   $('list').replaceChildren(...shown.map((p) => {
     const li = el('li'), b = button('', () => openEditor(p.barcode, p));
+    const thumb = el('span', 'thumb', p.name[0].toLocaleUpperCase('tr'));
+    thumb.setAttribute('aria-hidden', 'true');
+    thumb.dataset.barcode = p.barcode;
     const left = el('span', 'item-name', p.name);
-    left.append(el('span', isLow(p) ? 'code error' : 'code', p.stock == null ? p.barcode : `Elde ${p.stock} adet`));
-    b.append(left, el('span', 'item-price', formatPrice(p.priceKurus)));
+    left.append(el('span', isLow(p) ? 'code error' : 'code', p.stock == null ? p.barcode : stockText(p)));
+    b.append(thumb, left, el('span', 'item-price', formatPrice(p.priceKurus)));
     li.append(b);
+    thumbs.observe(thumb);
     return li;
   }));
   if (!shown.length) {
-    $('list').append(el('li', 'hint', products.length ? 'Eşleşen ürün yok.' : 'Henüz ürün yok. Okut ekranından barkod okutup ekle.'));
+    $('list').append(el('li', 'hint', !products.length ? 'Henüz ürün yok. Okut ekranından barkod okutup ekle.'
+      : onlyLow && !q ? 'Azalan ürün yok.' : 'Eşleşen ürün yok.'));
   }
 }
 $('search').oninput = drawList;
+$('filter').querySelectorAll('button').forEach((b) => {
+  b.onclick = () => { onlyLow = Boolean(b.dataset.low); press('filter', b); drawList(); };
+});
+$('backup-open').onclick = () => { $('backup-status').textContent = ''; $('backup').showModal(); };
 
 /* Sekmeler */
-const VIEWS = { scan: refreshResult, cart: drawCart, list: drawList, credit: drawCredit, report: drawReport };
+const VIEWS = {
+  scan: () => { drawCartBar(); return refreshResult(); },
+  cart: drawCart, list: drawList, credit: drawCredit, report: drawReport,
+};
 let view = 'scan';
-document.querySelectorAll('nav button').forEach((b) => {
-  b.onclick = () => {
-    view = b.dataset.view;
-    document.querySelector('nav [aria-current]').removeAttribute('aria-current');
-    b.setAttribute('aria-current', 'page');
-    for (const name of Object.keys(VIEWS)) $(`view-${name}`).hidden = name !== view;
-    scrollTo(0, 0);
-    VIEWS[view]();
-    syncCamera();
-  };
-});
+function openView(name) {
+  view = name;
+  document.querySelector('nav [aria-current]').removeAttribute('aria-current');
+  document.querySelector(`nav [data-view="${name}"]`).setAttribute('aria-current', 'page');
+  for (const v of Object.keys(VIEWS)) $(`view-${v}`).hidden = v !== name;
+  scrollTo(0, 0);
+  VIEWS[name]();
+  syncCamera();
+}
+document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => openView(b.dataset.view); });
 document.addEventListener('data-changed', () => VIEWS[view]());
 
 /* Güncelleme */

@@ -28,6 +28,9 @@ export function optionalCount(text) {
 }
 
 export const isLow = (p) => p.stock != null && p.stock <= (p.minStock ?? 0);
+// Eksi stok, kayıttan fazla satıldığını gösterir; sayı yerine ne yapılacağını söyle.
+export const stockText = (p) =>
+  p.stock < 0 ? 'Stok kaydı eksik, say' : p.stock === 0 ? 'Bitti' : isLow(p) ? `${p.stock} adet kaldı` : `Elde ${p.stock} adet`;
 export const formatTime = (at) =>
   new Date(at).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const fold = (s) => s.toLocaleLowerCase('tr');

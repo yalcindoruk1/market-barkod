@@ -21,9 +21,8 @@ export async function shrinkPhoto(blob, max = 400) {
 export async function findOnline(barcode) {
   if (!/^(\d{8}|\d{13})$/.test(barcode) || barcode.startsWith('2') || !navigator.onLine) return null;
   try {
-    const signal = AbortSignal.timeout(6000);
     const fields = 'product_name,product_name_tr,brands,quantity,image_front_url';
-    const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${barcode}?fields=${fields}`, { signal });
+    const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${barcode}?fields=${fields}`, { signal: AbortSignal.timeout(6000) });
     if (!res.ok) return null;
     const { product } = await res.json();
     let name = (product?.product_name_tr || product?.product_name || '').trim();
@@ -31,7 +30,7 @@ export async function findOnline(barcode) {
     if (product.quantity && !name.includes(product.quantity)) name += ` ${product.quantity}`;
     let photo = null;
     if (product.image_front_url) {
-      try { photo = await shrinkPhoto(await (await fetch(product.image_front_url, { signal })).blob()); } catch { /* fotoğrafsız devam */ }
+      try { photo = await shrinkPhoto(await (await fetch(product.image_front_url, { signal: AbortSignal.timeout(8000) })).blob()); } catch { /* fotoğrafsız devam */ }
     }
     return { name: name.slice(0, 120), photo };
   } catch { return null; }
