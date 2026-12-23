@@ -1,13 +1,14 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f5f6f4, #121512);
-  --panel: light-dark(#fff, #1d221d);
-  --text: light-dark(#18211a, #ecf1ec);
-  --muted: light-dark(#59645b, #a3afa5);
-  --line: light-dark(#d3d9d3, #384038);
-  --accent: light-dark(#14532d, #86d6a3);
-  --on-accent: light-dark(#fff, #0b2413);
-  --track: light-dark(#e4e8e3, #2a302a);
+  --bg: light-dark(#f5f5f6, #0a0a0b);
+  --panel: light-dark(#fff, #19191b);
+  --text: light-dark(#111113, #f4f4f5);
+  --muted: light-dark(#5f5f66, #a4a4ab);
+  --line: light-dark(#d9d9dd, #37373b);
+  --accent: light-dark(#0a0a0b, #fff);
+  --on-accent: light-dark(#fff, #0a0a0b);
+  --track: light-dark(#e6e6e9, #29292c);
+  /* Tek renk kırmızı: silme ve azalan stok uyarıları gözden kaçmasın. */
   --red: light-dark(#b42318, #ff9c92);
 }
 * { box-sizing: border-box; }
@@ -42,7 +43,7 @@ button {
 
 #camera {
   position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden;
-  background: #101410; display: grid; place-items: center;
+  background: #0a0a0b; display: grid; place-items: center;
 }
 #video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 #guide { position: absolute; inset: 16% 10%; border: 3px solid #fff; border-radius: 12px; opacity: .85; }

@@ -1,6 +1,6 @@
 import { getPhoto, receiveStock, removeProduct, saveProduct } from './store.js';
 import { formatPrice, optionalCount, optionalPrice, parsePrice, priceInput } from './format.js';
-import { findOnline, shrinkPhoto } from './photo.js';
+import { fetchPhoto, findOnline, shrinkPhoto } from './photo.js';
 import { $, changed, confirmTap, saving, showError, toast } from './ui.js';
 
 let editing = null; // { barcode, photo, token }
@@ -35,8 +35,13 @@ export async function openEditor(barcode, product) {
   if (editing !== session) return;
   if (!found) { $('edit-online').textContent = 'İnternette bulunamadı, adını sen yaz.'; return; }
   if (!$('edit-name').value) $('edit-name').value = found.name;
-  if (!editing.photo && found.photo) setPhoto(found.photo);
-  $('edit-online').textContent = `${found.photo ? 'Ad ve fotoğraf' : 'Ad'} Open Food Facts’ten geldi. Kontrol et, yanlışsa düzelt.`;
+  const source = 'Open Food Facts’ten geldi. Kontrol et, yanlışsa düzelt.';
+  if (!found.photoUrl) { $('edit-online').textContent = `Ad ${source}`; return; }
+  $('edit-online').textContent = `Ad ${source} Fotoğraf iniyor…`;
+  const online = await fetchPhoto(found.photoUrl);
+  if (editing !== session) return;
+  if (online && !editing.photo) setPhoto(online);
+  $('edit-online').textContent = `${online ? 'Ad ve fotoğraf' : 'Ad'} ${source}`;
 }
 $('editor').addEventListener('close', () => { editing = null; });
 

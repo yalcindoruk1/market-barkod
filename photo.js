@@ -57,10 +57,14 @@ export async function findOnline(barcode) {
     let name = (product?.product_name_tr || product?.product_name || '').trim();
     if (!name) return null;
     if (product.quantity && !name.includes(product.quantity)) name += ` ${product.quantity}`;
-    let photo = null;
-    if (product.image_front_url) {
-      try { photo = await shrinkPhoto(await (await fetch(product.image_front_url, { signal: AbortSignal.timeout(8000) })).blob()); } catch { /* fotoğrafsız devam */ }
-    }
-    return { name: name.slice(0, 120), photo };
+    return { name: name.slice(0, 120), photoUrl: product.image_front_url || null };
+  } catch { return null; }
+}
+
+// Fotoğraf sunucusu bazen yavaş; ad beklemesin diye ayrı ve daha sabırlı iner.
+export async function fetchPhoto(url) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(25000) });
+    return res.ok ? await shrinkPhoto(await res.blob()) : null;
   } catch { return null; }
 }
