@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Market Barkod</title>
+  <meta name="theme-color" content="#14532d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Barkod">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <section id="view-scan">
+      <div id="camera">
+        <video id="video" playsinline muted></video>
+        <div id="guide" hidden></div>
+        <button id="start" class="primary">Kamerayı aç</button>
+      </div>
+      <p id="camera-error" class="error" role="alert" hidden></p>
+      <div id="result" aria-live="polite"></div>
+      <form id="manual">
+        <label for="manual-code">Barkodu elle yaz</label>
+        <div class="row">
+          <input id="manual-code" inputmode="numeric" autocomplete="off" placeholder="8690000000000">
+          <button>Bul</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="view-list" hidden>
+      <h1>Ürünler <span id="count"></span></h1>
+      <input id="search" type="search" placeholder="Ad veya barkod ara" aria-label="Ürün ara">
+      <ul id="list"></ul>
+      <h2>Yedek</h2>
+      <p class="hint">Ürünler sadece bu telefonda durur. Arada bir yedek al.</p>
+      <div class="row">
+        <button id="export">Yedek al</button>
+        <button id="import">Yedekten yükle</button>
+        <input id="import-file" type="file" accept=".json,application/json" hidden>
+      </div>
+      <p id="backup-status" role="status"></p>
+    </section>
+  </main>
+
+  <nav>
+    <button data-view="scan" aria-current="page">Okut</button>
+    <button data-view="list">Ürünler</button>
+  </nav>
+
+  <dialog id="editor">
+    <form id="edit-form">
+      <h2 id="edit-title"></h2>
+      <p id="edit-code" class="code"></p>
+      <label for="edit-name">Ürün adı</label>
+      <input id="edit-name" autocomplete="off" required maxlength="120">
+      <label for="edit-price">Fiyat (TL)</label>
+      <input id="edit-price" inputmode="decimal" autocomplete="off" required placeholder="24,50">
+      <p id="edit-error" class="error" role="alert" hidden></p>
+      <button class="primary">Kaydet</button>
+      <button type="button" id="edit-cancel">Vazgeç</button>
+      <button type="button" id="edit-delete" class="danger">Ürünü sil</button>
+    </form>
+  </dialog>
+
+  <script src="vendor/zxing-reader.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
