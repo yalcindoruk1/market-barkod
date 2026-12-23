@@ -1,3 +1,32 @@
+import { getPhoto } from './store.js';
+import { el } from './ui.js';
+
+// Fotoğraflar satır ekrana yaklaşınca okunur; yüzlerce üründe liste yavaşlamasın.
+const thumbs = new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries) {
+    if (!isIntersecting) continue;
+    thumbs.unobserve(target);
+    getPhoto(target.dataset.barcode).then((photo) => {
+      if (!photo) return;
+      const img = el('img');
+      img.src = photo;
+      img.alt = '';
+      target.replaceChildren(img);
+    }).catch(() => {});
+  }
+}, { rootMargin: '300px' });
+
+// Küçük ürün görseli; fotoğraf yoksa ürünün baş harfi kalır.
+export function thumb(barcode, name) {
+  const node = el('span', 'thumb', name[0].toLocaleUpperCase('tr'));
+  node.setAttribute('aria-hidden', 'true');
+  if (barcode) {
+    node.dataset.barcode = barcode;
+    thumbs.observe(node);
+  }
+  return node;
+}
+
 // Fotoğrafı küçültüp yazı (data URL) olarak döndürür; ürün başına yaklaşık 20-30 KB.
 export async function shrinkPhoto(blob, max = 400) {
   const url = URL.createObjectURL(blob);

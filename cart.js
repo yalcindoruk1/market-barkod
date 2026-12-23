@@ -1,5 +1,6 @@
 import { addCustomer, allProducts, customerAccounts, recordSale } from './store.js';
 import { formatPrice, parsePrice } from './format.js';
+import { thumb } from './photo.js';
 import { $, button, changed, confirmTap, el, saving, showError, toast } from './ui.js';
 
 // Sepet telefonda saklanır; uygulama kapansa da kaybolmaz.
@@ -49,25 +50,30 @@ async function lines() {
   });
 }
 
-export async function drawCart() {
+export async function drawCart(keepPhotos = false) {
   const rows = await lines();
+  // Adet değişince fotoğraflar yeniden yüklenip titremesin.
+  const old = new Map(keepPhotos
+    ? [...$('cart-list').querySelectorAll('.thumb[data-barcode]')].map((t) => [t.dataset.barcode, t]) : []);
   $('cart-list').replaceChildren(...rows.map((r) => {
     const li = el('li', 'cart-line');
     const info = el('div', 'item-name', r.name);
-    info.append(el('span', 'code', formatPrice(r.priceKurus)));
+    if (r.qty > 1) info.append(el('span', 'code', `Tanesi ${formatPrice(r.priceKurus)}`));
     if (r.stock != null && r.qty > r.stock) info.append(el('span', 'error small', `Kayıtta ${r.stock} adet var`));
     const change = (by) => () => {
       r.line.qty += by;
       if (r.line.qty < 1) cart.splice(cart.indexOf(r.line), 1);
       store();
-      drawCart();
+      drawCart(true);
     };
     const minus = button('−', change(-1)), plus = button('+', change(1));
     minus.setAttribute('aria-label', `${r.name}, bir azalt`);
     plus.setAttribute('aria-label', `${r.name}, bir artır`);
     const qty = el('div', 'qty');
     qty.append(minus, el('span', '', String(r.qty)), plus);
-    li.append(info, qty, el('strong', 'item-price', formatPrice(r.qty * r.priceKurus)));
+    const side = el('div', 'cart-side');
+    side.append(el('strong', 'item-price', formatPrice(r.qty * r.priceKurus)), qty);
+    li.append(old.get(r.barcode) ?? thumb(r.barcode, r.name), info, side);
     return li;
   }));
   if (!rows.length) $('cart-list').append(el('li', 'hint', 'Sepet boş. Ürünü okutup “Sepete ekle”ye bas ya da “Satış yap”ı seç.'));

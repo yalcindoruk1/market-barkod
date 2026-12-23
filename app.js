@@ -1,5 +1,6 @@
 import { allProducts, getPhoto, getProduct } from './store.js';
 import { fold, formatPrice, isLow, normalizeBarcode, stockText } from './format.js';
+import { thumb } from './photo.js';
 import { Scanner } from './scanner.js';
 import { openEditor, openReceive } from './editor.js';
 import { addToCart, drawCart, drawCartBar } from './cart.js';
@@ -147,20 +148,6 @@ $('manual').onsubmit = (e) => {
 
 /* Ürün listesi */
 let onlyLow = false;
-// Fotoğraflar satır ekrana yaklaşınca okunur; yüzlerce üründe liste yavaşlamasın.
-const thumbs = new IntersectionObserver((entries) => {
-  for (const { isIntersecting, target } of entries) {
-    if (!isIntersecting) continue;
-    thumbs.unobserve(target);
-    getPhoto(target.dataset.barcode).then((photo) => {
-      if (!photo) return;
-      const img = el('img');
-      img.src = photo;
-      img.alt = '';
-      target.replaceChildren(img);
-    }).catch(() => {});
-  }
-}, { rootMargin: '300px' });
 
 async function drawList() {
   const products = await allProducts();
@@ -171,17 +158,12 @@ async function drawList() {
     .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   $('count').textContent = `(${products.length})`;
   $('low-count').textContent = low.length ? `(${low.length})` : '';
-  thumbs.disconnect();
   $('list').replaceChildren(...shown.map((p) => {
     const li = el('li'), b = button('', () => openEditor(p.barcode, p));
-    const thumb = el('span', 'thumb', p.name[0].toLocaleUpperCase('tr'));
-    thumb.setAttribute('aria-hidden', 'true');
-    thumb.dataset.barcode = p.barcode;
     const left = el('span', 'item-name', p.name);
     left.append(el('span', isLow(p) ? 'code error' : 'code', p.stock == null ? p.barcode : stockText(p)));
-    b.append(thumb, left, el('span', 'item-price', formatPrice(p.priceKurus)));
+    b.append(thumb(p.barcode, p.name), left, el('span', 'item-price', formatPrice(p.priceKurus)));
     li.append(b);
-    thumbs.observe(thumb);
     return li;
   }));
   if (!shown.length) {

@@ -178,3 +178,10 @@ section > header h1 { margin: 0; }
 #chart-bars [aria-pressed="true"] span { opacity: 1; }
 #chart-axis { display: flex; justify-content: space-between; margin-top: 4px; }
 #toast { pointer-events: none; }
+
+.cart-line { gap: 12px; padding: 12px 0; }
+.cart-line .thumb, .cart-line .thumb img { width: 72px; height: 72px; }
+.cart-line .thumb { border-radius: 12px; font-size: 28px; }
+.cart-line .item-name { font-weight: 600; line-height: 1.3; }
+.cart-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.cart-side .item-price { font-size: 19px; }
