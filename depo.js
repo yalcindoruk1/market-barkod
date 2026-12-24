@@ -116,8 +116,11 @@ $('say-add').onclick = async () => {
   try { await commit($('say-text').value); } finally { adding = false; }
 };
 
-/* Dinle düğmesi: tarayıcının ses tanıması. Ana ekrandaki iPhone uygulamalarında çalışmayabilir. */
-const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+/* Dinle düğmesi: tarayıcının ses tanıması.
+   iPhone ve iPad'de kapalı: ana ekrandaki uygulamayı tamamen dondurdu. Orada klavyenin mikrofonu kullanılır.
+   iPad kendini Mac olarak tanıtır, dokunmatik ekranından anlaşılır. */
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const Recognition = IOS ? null : window.SpeechRecognition || window.webkitSpeechRecognition;
 let listening = null;
 $('say-listen').hidden = !Recognition;
 
