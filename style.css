@@ -335,3 +335,6 @@ nav #home:active { transform: scale(.93); }
 .sources { list-style: none; margin: 12px 0 0; padding: 0; }
 .sources button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 2px; text-align: left; font-weight: 400; color: inherit; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
 .sources .item-name { font-size: 15px; }
+#count-name { margin-bottom: 2px; }
+#count-time { margin-bottom: 12px; }
+#count-list .code { display: block; }

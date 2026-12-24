@@ -37,6 +37,13 @@ export function stockUnits({ stock, caseSize }) {
 // Eksi stok, kayıttan fazla satıldığını gösterir; sayı yerine ne yapılacağını söyle.
 export const stockText = (p) =>
   p.stock < 0 ? 'Stok kaydı eksik, say' : p.stock === 0 ? 'Bitti' : isLow(p) ? `${stockUnits(p)} kaldı` : `Elde ${stockUnits(p)}`;
+const clock = (at) => new Date(at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+// "14:05 – 15:20"; başka günde bittiyse bitişin tarihi de yazılır.
+export function formatSpan(from, to) {
+  const start = clock(from);
+  if (new Date(from).toDateString() !== new Date(to).toDateString()) return `${start} – ${formatTime(to)}`;
+  return clock(to) === start ? start : `${start} – ${clock(to)}`;
+}
 export const formatTime = (at) =>
   new Date(at).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const fold = (s) => s.toLocaleLowerCase('tr');

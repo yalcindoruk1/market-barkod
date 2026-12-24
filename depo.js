@@ -1,5 +1,5 @@
-import { addCount, addCountRows, allProducts, applyStock, listCounts, photoKey, planStock, planUndo, removeCount, removeCountRows, saveCountRow, savePhoto, undoStock } from './store.js';
-import { formatPrice, formatTime, optionalCount, optionalPrice, priceInput } from './format.js';
+import { addCountRows, allProducts, applyStock, listCounts, photoKey, planStock, planUndo, removeCount, removeCountRows, saveCountRow, savePhoto, startCount, undoStock } from './store.js';
+import { formatPrice, formatSpan, formatTime, optionalCount, optionalPrice, priceInput } from './format.js';
 import { parseCount, quantityText, rowValue, totalUnits } from './sayim.js';
 import { learnLinks, matchProduct, nameKey, suggest, wordList } from './esles.js';
 import { shrinkPhoto, thumb } from './photo.js';
@@ -21,6 +21,8 @@ function setOpen(id) {
   if (id) sessionStorage.setItem(OPEN_KEY, id); else sessionStorage.removeItem(OPEN_KEY);
 }
 const newestFirst = (a, b) => b.at - a.at;
+// Sayımın başladığı ve son satırın eklendiği saat
+const countSpan = (c) => formatSpan(c.at, Math.max(c.at, ...c.rows.map((r) => r.at)));
 const sumValue = (rows) => rows.reduce((sum, r) => sum + (rowValue(r) ?? 0), 0);
 
 /* Sayım listesi ve açık sayım */
@@ -37,7 +39,9 @@ export async function drawDepo() {
     $('count-list').replaceChildren(...counts.sort(newestFirst).map((c) => {
       const li = el('li'), b = button('', () => { setOpen(c.id); drawDepo(); scrollTo(0, 0); });
       const left = el('span', 'item-name', c.name);
-      left.append(el('span', 'code', `${c.rows.length} satır`));
+      const floors = [1, 2, 3].filter((f) => c.rows.some((r) => r.floor === f)).map((f) => `${f}.`);
+      left.append(el('span', 'code', `Saat ${countSpan(c)}`),
+        el('span', 'code', `${c.rows.length} satır${floors.length ? `, ${floors.join(' ve ')} kat` : ''}`));
       b.append(left, el('span', 'item-price', formatPrice(sumValue(c.rows))));
       li.append(b);
       return li;
@@ -64,6 +68,7 @@ export async function drawDepo() {
   $('count-scope').textContent = floor ? `${floor}. kat (satış)` : 'Toplam (satış)';
   const missing = rows.filter((r) => rowValue(r) == null);
   $('count-name').textContent = count.name;
+  $('count-time').textContent = `Saat ${countSpan(count)}`;
   $('count-value').textContent = formatPrice(sumValue(rows));
   $('count-kinds').textContent = rows.length;
   $('count-missing').textContent = missing.length ? `(${missing.length})` : '';
@@ -75,9 +80,9 @@ export async function drawDepo() {
   drawPreview();
 }
 $('count-start').onclick = async () => {
-  const name = `${new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })} sayımı`;
+  const day = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
   navigator.storage?.persist?.().catch(() => {});
-  if (await saving(null, async () => setOpen(await addCount(name)))) drawDepo();
+  if (await saving(null, async () => setOpen(await startCount(day)))) drawDepo();
 };
 $('count-back').onclick = () => { setOpen(null); drawDepo(); };
 function setFloor(f) {

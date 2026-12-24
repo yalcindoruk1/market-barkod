@@ -170,6 +170,17 @@ export const addCount = async (name) => {
   await tx(['counts'], 'readwrite', (s) => { s.add({ id, name, at: Date.now() }); });
   return id;
 };
+// Aynı gün açılan sayımlar karışmasın: "24 Aralık 2026, 2. sayım". Silinenin numarası yeniden dağıtılmaz ki
+// öbürlerinin adı değişmesin.
+const nextName = (day, list) => {
+  const used = list.map((c) => c.name).filter((n) => n.startsWith(`${day}, `)).map((n) => parseInt(n.slice(day.length + 2), 10) || 0);
+  return `${day}, ${Math.max(0, ...used) + 1}. sayım`;
+};
+export const startCount = (day) => tx(['counts'], 'readwrite', async (s) => {
+  const id = crypto.randomUUID();
+  s.add({ id, name: nextName(day, await ask(s.getAll())), at: Date.now() });
+  return id;
+});
 export const removeCount = (id) => tx(['counts', 'countRows'], 'readwrite', async (counts, rows) => {
   counts.delete(id);
   for (const key of await ask(rows.index('countId').getAllKeys(id))) rows.delete(key);
@@ -178,6 +189,11 @@ export const removeCount = (id) => tx(['counts', 'countRows'], 'readwrite', asyn
 // Satırları ürünlere bağlar ve stoğu satırlara göre düzeltir. Kaç kez çalışırsa çalışsın sonuç değişmez.
 async function sync(products, rows, counts) {
   const [ps, rs, cs] = await Promise.all([ask(products.getAll()), ask(rows.getAll()), ask(counts.getAll())]);
+  // Numarasız eski adlar ("24 Aralık 2026 sayımı") açılış sırasıyla numaralanır.
+  for (const c of cs.sort((a, b) => a.at - b.at)) {
+    const day = /^(\d+ \S+ \d{4}) sayımı$/.exec(c.name)?.[1];
+    if (day) { c.name = nextName(day, cs); counts.put(c); }
+  }
   const byCode = new Map(ps.map((p) => [p.barcode, p]));
   const list = wordList(ps);
   // Elle seçilen karşılık, aynı adla söylenen bütün satırlarda geçerli olsun.
