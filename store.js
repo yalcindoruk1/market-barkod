@@ -8,10 +8,11 @@
 // customers: { id, name, phone }
 // payments : { id, customerId, amountKurus, at }   (veresiye tahsilatı)
 // counts   : { id, name, at }   (depo sayımı)
-// countRows: { id, countId, at, name, barcode|null, cases, units, caseSize|null, priceKurus|null }
+// countRows: { id, countId, at, floor: 1|2|3, name, barcode|null, cases, units, caseSize|null, priceKurus|null }
 // Müşteri borcu saklanmaz; iptal edilmemiş veresiye satışlar - tahsilatlar olarak hesaplanır.
 
 import { fold } from './format.js';
+import { totalUnits } from './sayim.js';
 
 const STORES = ['products', 'photos', 'sales', 'customers', 'payments', 'counts', 'countRows'];
 let dbPromise;
@@ -140,8 +141,10 @@ export const listCounts = () => tx(['counts', 'countRows', 'products'], 'readonl
   const [cs, rs, ps] = await Promise.all([ask(counts.getAll()), ask(rows.getAll()), ask(products.getAll())]);
   // İlk sürüm alış fiyatı (costKurus) tutuyordu; o satırlar satış fiyatını kayıtlı üründen alır.
   const prices = new Map(ps.map((p) => [p.barcode, p.priceKurus]));
-  const list = rs.map(({ costKurus, ...r }) =>
-    (r.priceKurus === undefined ? { ...r, priceKurus: prices.get(r.barcode) ?? null } : r));
+  // Katlar eklenmeden önceki satırlar 1. katta sayılır.
+  const list = rs.map(({ costKurus, ...r }) => ({
+    ...r, floor: r.floor ?? 1, priceKurus: r.priceKurus === undefined ? prices.get(r.barcode) ?? null : r.priceKurus,
+  }));
   return cs.map((c) => ({ ...c, rows: list.filter((r) => r.countId === c.id) }));
 });
 export const addCount = async (name) => {
@@ -174,7 +177,7 @@ export const addCountRows = (countId, items) =>
       const same = known.filter((r) => fold(r.name) === fold(item.name));
       const product = matchProduct(item.name, list);
       rows.add({
-        id: crypto.randomUUID(), countId, at: now + i, name: item.name, barcode: product?.barcode ?? null,
+        id: crypto.randomUUID(), countId, at: now + i, floor: item.floor ?? 1, name: item.name, barcode: product?.barcode ?? null,
         cases: item.cases, units: item.units,
         caseSize: item.caseSize ?? same.find((r) => r.caseSize)?.caseSize ?? null,
         priceKurus: item.priceKurus ?? product?.priceKurus ?? same.find((r) => r.priceKurus)?.priceKurus ?? null,
@@ -193,6 +196,31 @@ export const saveCountRow = (row) => tx(['countRows', 'photos'], 'readwrite', as
   if (from && !to) photos.put({ ...from, barcode: photoKey(row.name) });
 });
 export const removeCountRow = (id) => tx(['countRows'], 'readwrite', (s) => { s.delete(id); });
+
+// Sayımın stoklara etkisi; hiçbir şeyi değiştirmez. Bütün katlar toplanır.
+// Bir ürünün tek satırı bile eksikse toplamı yanlış olur, o ürün aktarılmaz.
+export async function planStock(countId) {
+  const [counts, products] = await Promise.all([listCounts(), allProducts()]);
+  const byCode = new Map(products.map((p) => [p.barcode, p]));
+  const sums = new Map(), incomplete = new Set(), unmatched = [];
+  for (const r of counts.find((c) => c.id === countId)?.rows ?? []) {
+    const product = byCode.get(r.barcode) ?? matchProduct(r.name, products);
+    if (!product) { unmatched.push(r.name); continue; }
+    const units = totalUnits(r);
+    if (units == null) incomplete.add(product);
+    sums.set(product, (sums.get(product) ?? 0) + (units ?? 0));
+  }
+  const changes = [...sums].filter(([p]) => !incomplete.has(p))
+    .map(([p, to]) => ({ barcode: p.barcode, name: p.name, from: p.stock ?? null, to }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  return { changes, incomplete: [...incomplete].map((p) => p.name), unmatched };
+}
+export const applyStock = (changes) => tx(['products'], 'readwrite', async (s) => {
+  for (const { barcode, to } of changes) {
+    const p = await ask(s.get(barcode));
+    if (p) s.put({ ...p, stock: to, updatedAt: Date.now() });
+  }
+});
 
 /* Yedek */
 export const dump = () => tx(STORES, 'readonly', async (...stores) => {

@@ -77,6 +77,12 @@
       <div id="count-open" hidden>
         <button id="count-back" class="plain">‹ Sayımlar</button>
         <h1 id="count-name"></h1>
+        <div id="floors" class="segments" role="group" aria-label="Kat">
+          <button data-floor="1">1. kat</button>
+          <button data-floor="2">2. kat</button>
+          <button data-floor="3">3. kat</button>
+          <button data-floor="0">Hepsi</button>
+        </div>
         <div class="card" id="say">
           <label for="say-text">Kutuya dokun, klavyedeki mikrofona bas ve say</label>
           <textarea id="say-text" rows="3" autocomplete="off" placeholder="2 koli şeker 40 lira, 3 koli çay, 5 adet deterjan"></textarea>
@@ -90,18 +96,22 @@
           <p id="say-status" class="hint" role="status"></p>
         </div>
         <div class="two tiles">
-          <div class="tile"><p class="code">Toplam (satış)</p><p id="count-value" class="figure"></p></div>
+          <div class="tile"><p id="count-scope" class="code"></p><p id="count-value" class="figure"></p></div>
           <div class="tile"><p class="code">Satır</p><p id="count-kinds" class="figure"></p></div>
         </div>
         <p id="count-note" class="hint"></p>
+        <ul id="floor-totals" class="rows"></ul>
         <div id="count-filter" class="segments" role="group" aria-label="Filtre">
           <button data-missing="" aria-pressed="true">Tümü</button>
           <button data-missing="1" aria-pressed="false">Eksikler <span id="count-missing"></span></button>
         </div>
         <ul id="count-rows" class="rows"></ul>
         <input id="row-photo" type="file" accept="image/*" hidden>
-        <button id="count-export" class="wide">Excel’e aktar</button>
-        <button id="count-delete" class="danger wide">Sayımı sil</button>
+        <div id="count-all">
+          <button id="stock-open" class="primary wide">Stoklara aktar</button>
+          <button id="count-export" class="wide">Excel’e aktar</button>
+          <button id="count-delete" class="danger wide">Sayımı sil</button>
+        </div>
       </div>
     </section>
 
@@ -263,6 +273,8 @@
     <form id="row-form" novalidate>
       <h2 id="row-title"></h2>
       <p id="row-match" class="hint"></p>
+      <label for="row-floor">Kat</label>
+      <select id="row-floor"><option value="1">1. kat</option><option value="2">2. kat</option><option value="3">3. kat</option></select>
       <label for="row-name">Ürün adı</label>
       <input id="row-name" autocomplete="off" maxlength="120">
       <div class="two">
@@ -288,6 +300,16 @@
       <button type="button" data-close>Vazgeç</button>
       <button type="button" id="row-delete" class="danger">Satırı sil</button>
     </form>
+  </dialog>
+
+  <dialog id="stock">
+    <h2>Stoklara aktar</h2>
+    <p class="hint">Ürünün stoğu, bu sayımda üç katta saydığın toplamla değişir. Rafta sayılmamış mal varsa o ürünün işaretini kaldır.</p>
+    <ul id="stock-list" class="rows"></ul>
+    <p id="stock-skipped" class="hint"></p>
+    <p id="stock-error" class="error" role="alert" hidden></p>
+    <button id="stock-apply" class="primary"></button>
+    <button data-close>Vazgeç</button>
   </dialog>
 
   <dialog id="customer">

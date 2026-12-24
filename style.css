@@ -225,3 +225,13 @@ textarea { display: block; resize: vertical; line-height: 1.4; }
 .count-body .hint { margin-top: 10px; }
 .count-body .row { margin-top: 12px; }
 .count-body .row button { flex: 1; padding: 8px; }
+
+#floors button { padding: 6px 2px; font-size: 16px; }
+.amount.floor { background: var(--accent); color: var(--on-accent); }
+.stock-line { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 6px 0; font-size: 16px; color: var(--text); border-bottom: 1px solid var(--line); }
+.stock-line input { width: 22px; height: 22px; min-height: 0; flex-shrink: 0; accent-color: var(--accent); }
+.stock-line .item-name { flex: 1; }
+.stock-line .item-price { font-weight: 600; }
+#stock-skipped { margin-top: 12px; }
+#stock-skipped:empty { display: none; }
+button:disabled { opacity: .5; }
