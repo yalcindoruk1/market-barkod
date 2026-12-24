@@ -168,7 +168,7 @@ async function drawList() {
     return li;
   }));
   if (!shown.length) {
-    $('list').append(el('li', 'hint', !products.length ? 'Henüz ürün yok. Okut ekranından barkod okutup ekle.'
+    $('list').append(el('li', 'hint', !products.length ? 'Henüz ürün yok. Alttaki Doruk amblemine dokunup barkod okut.'
       : onlyLow && !q ? 'Azalan ürün yok.' : 'Eşleşen ürün yok.'));
   }
 }
@@ -210,7 +210,13 @@ function openView(name) {
   VIEWS[name]();
   syncCamera();
 }
-document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => openView(b.dataset.view); });
+document.querySelectorAll('nav [data-view]').forEach((b) => { b.onclick = () => openView(b.dataset.view); });
+// Ortadaki amblem okutmadır: nerede olursan ol tek dokunuşla kamerayı da açar.
+$('home').onclick = () => {
+  unlockAudio();
+  openView('scan');
+  if (!wantCamera) startCamera();
+};
 document.addEventListener('data-changed', () => VIEWS[view]());
 
 // Depo ile Ürünler'in ayrı durduğu sürümden kalan satırları stokla birleştirir.
