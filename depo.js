@@ -1,6 +1,7 @@
 import { addCount, addCountRows, allProducts, applyStock, listCounts, photoKey, planStock, planUndo, removeCount, removeCountRows, saveCountRow, savePhoto, undoStock } from './store.js';
-import { fold, formatPrice, formatTime, optionalCount, optionalPrice, priceInput } from './format.js';
+import { formatPrice, formatTime, optionalCount, optionalPrice, priceInput } from './format.js';
 import { parseCount, quantityText, rowValue, totalUnits } from './sayim.js';
+import { learnLinks, matchProduct, nameKey, suggest, wordList } from './esles.js';
 import { shrinkPhoto, thumb } from './photo.js';
 import { shareFile } from './backup.js';
 import { $, button, changed, confirmTap, el, press, saving, showError, toast } from './ui.js';
@@ -21,8 +22,11 @@ const newestFirst = (a, b) => b.at - a.at;
 const sumValue = (rows) => rows.reduce((sum, r) => sum + (rowValue(r) ?? 0), 0);
 
 /* Sayım listesi ve açık sayım */
+let known = [], learned = new Map(); // Ürünler ve önceden seçilmiş karşılıklar
 export async function drawDepo() {
-  const counts = await listCounts();
+  const [counts, products] = await Promise.all([listCounts(), allProducts()]);
+  known = wordList(products);
+  learned = learnLinks(counts.flatMap((c) => c.rows), new Set(products.map((p) => p.barcode)));
   const count = counts.find((c) => c.id === openId);
   $('count-home').hidden = Boolean(count);
   $('count-open').hidden = !count;
@@ -159,12 +163,10 @@ async function drawMatch(box, r) {
   const products = await allProducts();
   const linked = products.find((p) => p.barcode === r.barcode);
   if (linked) return box.append(el('p', 'hint', `Stoğa eklendiği ürün: ${linked.name}`));
-  const words = fold(r.name).split(/\s+/).filter((w) => w.length > 1);
-  const score = (p) => { const have = fold(p.name).split(/\s+/); return words.filter((w) => have.includes(w)).length; };
-  const near = products.map((p) => [score(p), p]).filter(([n]) => n).sort((a, b) => b[0] - a[0]).slice(0, 4);
+  const near = suggest(r.name, known, 5);
   box.append(el('p', 'hint', near.length
     ? 'Ürünler’deki stoğa eklenmedi. Hangi ürün olduğunu seç:' : 'Ürünler’de karşılığı yok, stoğa eklenmedi. Düzenle’den seçebilirsin.'));
-  for (const [, p] of near) {
+  for (const p of near) {
     box.append(button(p.name, async () => {
       if (await saving(null, () => saveCountRow({ ...r, barcode: p.barcode, noMatch: false }))) changed();
     }, 'wide'));
@@ -194,17 +196,47 @@ const setText = (text) => {
   localStorage.setItem(DRAFT_KEY, text);
   drawPreview();
 };
+// Kutudaki ad için dokunarak seçilen ürünler: ad -> barkod
+const chosen = new Map();
+function findProduct(name) {
+  const key = nameKey(name), code = chosen.get(key) ?? learned.get(key);
+  return known.find((k) => k.product.barcode === code)?.product ?? matchProduct(name, known);
+}
+function drawPicks(rows, rest) {
+  // Miktarı söylenmemiş ad önce gelir; yoksa hangi ürün olduğu belli olmayan ilk satır sorulur.
+  let name = rest, near = rest ? suggest(rest, known, 6) : [];
+  for (const r of rest ? [] : rows) {
+    if (findProduct(r.name)) continue;
+    name = r.name;
+    near = suggest(name, known, 6);
+    if (near.length) break;
+  }
+  $('say-picks').replaceChildren(...near.map((p) => {
+    const b = button('', () => {
+      if (rest) return openRow(null, p);
+      chosen.set(nameKey(name), p.barcode);
+      drawPreview();
+    }, 'pick');
+    b.append(thumb(p.barcode, p.name), el('span', 'item-name', p.name));
+    return b;
+  }));
+  $('say-pick-title').textContent = !near.length ? '' : rest ? 'Ürüne dokun, kaç koli ya da adet olduğunu yaz:' : `“${name}” hangisi? Dokunup seç:`;
+  return near.length;
+}
 function drawPreview() {
   const { rows, rest } = parseCount($('say-text').value);
   $('say-preview').replaceChildren(...rows.map((r) => {
     const li = el('li', 'move');
     const extra = [r.caseSize && `kolide ${r.caseSize}`, r.priceKurus && `tanesi ${formatPrice(r.priceKurus)}`].filter(Boolean).join(', ');
     const left = el('span', 'item-name', r.name);
+    const product = findProduct(r.name);
+    if (product && product.name !== r.name) left.append(el('span', 'code', `Ürün: ${product.name}`));
     if (extra) left.append(el('span', 'code', extra));
     li.append(left, el('strong', 'item-price', quantityText(r)));
     return li;
   }));
-  $('say-rest').textContent = rest ? `Anlaşılmayan: “${rest}”. Önce miktarı, sonra adını söyle: 2 koli şeker.` : '';
+  const picks = drawPicks(rows, rest);
+  $('say-rest').textContent = rest && !picks ? `Anlaşılmayan: “${rest}”. Önce miktarı, sonra adını söyle: 2 koli şeker.` : '';
   $('say-add').hidden = !rows.length;
   $('say-add').textContent = `${floor}. kata ekle (${rows.length})`;
 }
@@ -218,7 +250,7 @@ async function commit(text) {
   if (!rows.length || !openId || !floor) return false;
   const target = floor;
   let ids;
-  if (!await saving(null, async () => { ids = await addCountRows(openId, rows.map((r) => ({ ...r, floor: target }))); })) return false;
+  if (!await saving(null, async () => { ids = await addCountRows(openId, rows.map((r) => ({ ...r, floor: target, barcode: findProduct(r.name)?.barcode }))); })) return false;
   setText(rest);
   toast(`${target}. kat: ${rows.length === 1 ? `${rows[0].name}, ${quantityText(rows[0])}` : `${rows.length} satır eklendi`}`,
     async () => { if (await saving(null, () => removeCountRows(ids))) changed(); });
@@ -309,22 +341,27 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && lis
 
 /* Satır düzenleme */
 let editing = null, linkBefore = '';
-async function openRow(row) {
+let fromBox = false; // kutudaki öneriden açıldı
+async function openRow(row, product) {
   editing = row;
   $('row-title').textContent = row ? 'Satırı düzelt' : 'Elle ekle';
   $('row-floor').value = String(row?.floor ?? (floor || 1));
-  $('row-name').value = row?.name ?? '';
+  fromBox = Boolean(product);
+  $('row-name').value = row?.name ?? product?.name ?? '';
   $('row-cases').value = row?.cases ? String(row.cases).replace('.', ',') : '';
   $('row-units').value = row?.units || '';
-  $('row-size').value = row?.caseSize ?? '';
-  $('row-price').value = row?.priceKurus != null ? priceInput(row.priceKurus) : '';
+  $('row-size').value = row?.caseSize ?? product?.caseSize ?? '';
+  const price = row ? row.priceKurus : product?.priceKurus;
+  $('row-price').value = price != null ? priceInput(price) : '';
   $('row-delete').hidden = !row;
   showError('row-error');
   const products = (await allProducts()).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   $('row-link').replaceChildren(new Option(row ? 'Bağlı değil' : 'Adından bul', ''), ...products.map((p) => new Option(p.name, p.barcode)));
   $('row-link').value = products.some((p) => p.barcode === row?.barcode) ? row.barcode : '';
   linkBefore = $('row-link').value;
+  if (product) $('row-link').value = product.barcode;
   $('count-row').showModal();
+  if (product) $('row-cases').focus();
 }
 $('row-add').onclick = () => openRow(null);
 $('row-form').onsubmit = async (e) => {
@@ -347,7 +384,10 @@ $('row-form').onsubmit = async (e) => {
   if (link !== linkBefore) Object.assign(values, { barcode: link || null, noMatch: !link });
   const ok = await saving('row-error', () =>
     editing ? saveCountRow({ ...editing, ...values }) : addCountRows(openId, [values]));
-  if (ok) { $('count-row').close(); changed(); }
+  if (!ok) return;
+  if (fromBox && !parseCount($('say-text').value).rows.length) setText('');
+  $('count-row').close();
+  changed();
 };
 confirmTap($('row-delete'), async () => {
   if (await deleteRow(editing, 'row-error')) $('count-row').close();

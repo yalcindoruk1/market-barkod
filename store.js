@@ -17,6 +17,7 @@
 
 import { fold } from './format.js';
 import { totalUnits } from './sayim.js';
+import { learnLinks, matchProduct, nameKey, wordList } from './esles.js';
 
 const STORES = ['products', 'photos', 'sales', 'customers', 'payments', 'counts', 'countRows'];
 let dbPromise;
@@ -173,22 +174,13 @@ export const removeCount = (id) => tx(['counts', 'countRows'], 'readwrite', asyn
   for (const key of await ask(rows.index('countId').getAllKeys(id))) rows.delete(key);
 });
 
-// Söylenen adı kayıtlı ürüne bağlar; tek ve belirgin bir eşleşme yoksa boş bırakır.
-const wordsOf = (name) => fold(name).split(/\s+/);
-function matchProduct(name, list) { // list: [{ product, words }]
-  const words = wordsOf(name);
-  const hits = list.filter(({ words: have }) =>
-    words.every((w) => have.includes(w)) && (words.length > 1 || have.length === 1));
-  return hits.length === 1 ? hits[0].product : null;
-}
 // Satırları ürünlere bağlar ve stoğu satırlara göre düzeltir. Kaç kez çalışırsa çalışsın sonuç değişmez.
 async function sync(products, rows, counts) {
   const [ps, rs, cs] = await Promise.all([ask(products.getAll()), ask(rows.getAll()), ask(counts.getAll())]);
   const byCode = new Map(ps.map((p) => [p.barcode, p]));
-  const list = ps.map((product) => ({ product, words: wordsOf(product.name) }));
+  const list = wordList(ps);
   // Elle seçilen karşılık, aynı adla söylenen bütün satırlarda geçerli olsun.
-  const learned = new Map();
-  for (const r of rs.sort((a, b) => a.at - b.at)) if (byCode.has(r.barcode)) learned.set(fold(r.name), r.barcode);
+  const learned = learnLinks(rs, byCode);
   // Bu sürümden önce stoklara aktarılmış satırlar stokta zaten var, ikinci kez eklenmesin.
   const moved = new Set(cs.flatMap((c) => (c.transfer?.changes ?? []).map((x) => `${c.id} ${x.barcode}`)));
   const changedStock = new Set();
@@ -200,7 +192,7 @@ async function sync(products, rows, counts) {
   for (const r of rs) {
     const next = { ...r };
     if (!byCode.has(r.barcode) && !r.noMatch) {
-      next.barcode = learned.get(fold(r.name)) ?? matchProduct(r.name, list)?.barcode ?? r.barcode ?? null;
+      next.barcode = learned.get(nameKey(r.name)) ?? matchProduct(r.name, list)?.barcode ?? r.barcode ?? null;
     }
     const p = byCode.get(next.barcode);
     if (p) {

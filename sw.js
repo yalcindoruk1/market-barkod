@@ -1,8 +1,8 @@
 // Uygulama internetsiz de açılsın diye dosyaları telefonda saklar.
 // Herhangi bir dosya değişince VERSION'ı artır, yoksa telefonlar eski sürümde kalır.
-const VERSION = 'barkod-v14';
+const VERSION = 'barkod-v15';
 const FILES = [
-  './', 'style.css', 'app.js', 'store.js', 'ui.js', 'photo.js', 'editor.js', 'cart.js', 'credit.js', 'depo.js', 'sayim.js', 'report.js', 'backup.js', 'format.js', 'scanner.js', 'manifest.webmanifest',
+  './', 'style.css', 'app.js', 'store.js', 'ui.js', 'photo.js', 'editor.js', 'cart.js', 'credit.js', 'depo.js', 'sayim.js', 'esles.js', 'report.js', 'backup.js', 'format.js', 'scanner.js', 'manifest.webmanifest',
   'vendor/zxing-reader.js', 'vendor/zxing_reader.wasm',
   'icons/doruk-siyah-180.png', 'icons/doruk-siyah-192.png', 'icons/doruk-siyah-512.png', 'icons/doruk-siyah-maskable-512.png',
 ];
