@@ -1,6 +1,7 @@
 // Söylenen ya da yazılan sayımı satırlara çevirir.
 // "iki koli şeker 5 adet un" ve "şeker iki koli, un beş adet" ikisi de olur.
 // İsteğe bağlı ekler: "kolide 24", "40 lira" (tanesinin satış fiyatı).
+import { nameKey } from './esles.js';
 import { fold } from './format.js';
 
 const ONES = { sıfır: 0, bir: 1, iki: 2, üç: 3, dört: 4, beş: 5, altı: 6, yedi: 7, sekiz: 8, dokuz: 9 };
@@ -136,3 +137,29 @@ export const rowValue = (r) => {
 };
 export const quantityText = (r) =>
   [r.cases && `${String(r.cases).replace('.', ',')} koli`, (r.units || !r.cases) && `${r.units} adet`].filter(Boolean).join(' + ');
+
+// Ürün birden çok sayımda sayıldıysa, son sayımından önceki satırları (yeniden sayım olabilir).
+// Gelen mal sayım değildir: son sayımdan sonra geldiyse kalır, önce geldiyse zaten sayılmıştır.
+function olderRows(rows) { // yeniden eskiye sıralı
+  const counted = rows.filter((r) => !r.received);
+  const last = counted[0]?.countId, since = Math.min(...counted.filter((r) => r.countId === last).map((r) => r.at));
+  if (!counted.some((r) => r.countId !== last)) return [];
+  return rows.filter((r) => r.at < since);
+}
+// Aynı ürünün satırlarını toplar; hangi sayımdan geldikleri önemsizdir. names: barkod -> Ürünler'deki ad.
+export function groupByProduct(rows, names) {
+  const groups = new Map();
+  for (const r of [...rows].sort((a, b) => b.at - a.at)) {
+    const barcode = names.has(r.barcode) ? r.barcode : null, key = barcode ?? `ad:${nameKey(r.name)}`;
+    if (!groups.has(key)) groups.set(key, { key, barcode, name: names.get(barcode) ?? r.name, rows: [] });
+    groups.get(key).rows.push(r);
+  }
+  return [...groups.values()].map((g) => {
+    const units = g.rows.map(totalUnits), values = g.rows.map(rowValue), add = (a, b) => a + b;
+    return { ...g,
+      cases: g.rows.reduce((sum, r) => sum + r.cases, 0), units: g.rows.reduce((sum, r) => sum + r.units, 0),
+      total: units.includes(null) ? null : units.reduce(add, 0),
+      value: values.reduce((sum, v) => sum + (v ?? 0), 0), lacks: values.includes(null),
+      older: olderRows(g.rows) };
+  });
+}

@@ -3,11 +3,13 @@ import { formatPrice, formatTime, optionalCount, optionalPrice, priceInput } fro
 import { parseCount, quantityText, rowValue, totalUnits } from './sayim.js';
 import { learnLinks, matchProduct, nameKey, suggest, wordList } from './esles.js';
 import { shrinkPhoto, thumb } from './photo.js';
+import { drawFloors } from './katlar.js';
 import { shareFile } from './backup.js';
 import { $, button, changed, confirmTap, el, glow, markNew, press, saving, showError, toast } from './ui.js';
 
 const OPEN_KEY = 'barkod-sayim', DRAFT_KEY = 'barkod-sayim-metin';
-let openId = localStorage.getItem(OPEN_KEY);
+// Yenileyince açık sayım açık kalır; uygulama kapanıp açılınca Depo girişten başlar.
+let openId = sessionStorage.getItem(OPEN_KEY);
 let onlyMissing = false;
 // Açık kat: 1, 2, 3 ya da bütün depo için 0. Eklenen satır açık kata yazılır.
 const FLOOR_KEY = 'barkod-kat';
@@ -16,7 +18,7 @@ $('say-text').value = localStorage.getItem(DRAFT_KEY) ?? '';
 
 function setOpen(id) {
   openId = id;
-  if (id) localStorage.setItem(OPEN_KEY, id); else localStorage.removeItem(OPEN_KEY);
+  if (id) sessionStorage.setItem(OPEN_KEY, id); else sessionStorage.removeItem(OPEN_KEY);
 }
 const newestFirst = (a, b) => b.at - a.at;
 const sumValue = (rows) => rows.reduce((sum, r) => sum + (rowValue(r) ?? 0), 0);
@@ -41,6 +43,7 @@ export async function drawDepo() {
       return li;
     }));
     if (!counts.length) $('count-list').append(el('li', 'hint', 'Henüz sayım yok.'));
+    drawFloors(counts, products, floor, openCount);
     return;
   }
 
@@ -77,14 +80,39 @@ $('count-start').onclick = async () => {
   if (await saving(null, async () => setOpen(await addCount(name)))) drawDepo();
 };
 $('count-back').onclick = () => { setOpen(null); drawDepo(); };
-$('floors').querySelectorAll('button').forEach((b) => {
+function setFloor(f) {
+  floor = f;
+  localStorage.setItem(FLOOR_KEY, f);
+}
+for (const id of ['floors', 'home-floors']) {
+  $(id).querySelectorAll('button').forEach((b) => {
+    b.onclick = () => {
+      if (listening) stopListening();
+      setFloor(Number(b.dataset.floor));
+      drawDepo();
+    };
+  });
+}
+function openCount(id, f = floor) {
+  setOpen(id);
+  setFloor(f);
+  drawDepo();
+  scrollTo(0, 0);
+}
+// Depo girişi: katlardaki toplam ya da sayım listesi
+$('home-tabs').querySelectorAll('button').forEach((b) => {
   b.onclick = () => {
-    if (listening) stopListening();
-    floor = Number(b.dataset.floor);
-    localStorage.setItem(FLOOR_KEY, floor);
-    drawDepo();
+    press('home-tabs', b);
+    $('home-stock').hidden = b.dataset.home !== 'stock';
+    $('home-counts').hidden = b.dataset.home !== 'counts';
   };
 });
+$('home-search').oninput = drawDepo;
+$('home-add').onclick = async () => {
+  const [last] = (await listCounts()).sort(newestFirst);
+  if (last) openCount(last.id); else $('count-start').click();
+};
+export function depoHome() { setOpen(null); }
 $('count-filter').querySelectorAll('button').forEach((b) => {
   b.onclick = () => { onlyMissing = Boolean(b.dataset.missing); press('count-filter', b); drawDepo(); };
 });
@@ -113,6 +141,7 @@ function rowItem(r) {
   if (r.units || !r.cases) amounts.append(el('span', 'amount', `${r.units} adet`));
   left.append(amounts);
   if (lacks) left.append(el('span', 'code error', `Eksik: ${lacks}`));
+  if (r.old) left.append(el('span', 'code', 'Sonra yeniden sayıldı, stoğa girmiyor'));
   const right = el('span', 'item-price', value == null ? '' : formatPrice(value));
   head.append(rowThumb(r), left, right, el('span', 'chevron'));
 

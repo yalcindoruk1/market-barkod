@@ -329,3 +329,9 @@ nav #home:active { transform: scale(.93); }
   0%, 85% { box-shadow: 0 0 0 2px var(--green), 0 0 16px color-mix(in srgb, var(--green) 45%, transparent); }
   100% { box-shadow: 0 0 0 2px transparent, 0 0 16px transparent; }
 }
+
+#home-floors button { padding: 6px 2px; font-size: 16px; }
+#home-search { margin-top: 10px; }
+.sources { list-style: none; margin: 12px 0 0; padding: 0; }
+.sources button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 2px; text-align: left; font-weight: 400; color: inherit; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.sources .item-name { font-size: 15px; }

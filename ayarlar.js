@@ -40,7 +40,9 @@ export async function drawSettings() {
 }
 
 /* Sürüm. Açılıştaki sürüm okunur; sonra inen yeni sürüm ancak yenileyince geçerli olur. */
-window.caches?.keys().then((keys) => {
+const sw = navigator.serviceWorker;
+// İlk kurulumda dosyalar daha inmemiştir, bitmesini bekle.
+Promise.resolve(sw?.controller ?? sw?.ready).then(() => caches.keys()).then((keys) => {
   const n = Math.max(...keys.map((k) => Number(/^barkod-v(\d+)$/.exec(k)?.[1] ?? 0)), 0);
   if (n) $('version').textContent = `Sürüm ${n}`;
 }).catch(() => {});

@@ -5,7 +5,7 @@ import { Scanner } from './scanner.js';
 import { openEditor, openReceive } from './editor.js';
 import { addToCart, drawCart, drawCartBar } from './cart.js';
 import { drawCredit } from './credit.js';
-import { drawDepo, stopListening } from './depo.js';
+import { depoHome, drawDepo, stopListening } from './depo.js';
 import { drawSettings } from './ayarlar.js';
 import { drawReport } from './report.js';
 import { beep, unlockAudio } from './ses.js';
@@ -184,7 +184,13 @@ function openView(name) {
   VIEWS[name]();
   syncCamera();
 }
-document.querySelectorAll('nav [data-view]').forEach((b) => { b.onclick = () => openView(b.dataset.view); });
+document.querySelectorAll('nav [data-view]').forEach((b) => {
+  b.onclick = () => {
+    // Depo'dayken yine Depo'ya dokununca açık sayımdan girişe döner.
+    if (b.dataset.view === 'depo' && view === 'depo') depoHome();
+    openView(b.dataset.view);
+  };
+});
 // Ortadaki amblem okutmadır: nerede olursan ol tek dokunuşla kamerayı da açar.
 $('home').onclick = () => {
   unlockAudio();
