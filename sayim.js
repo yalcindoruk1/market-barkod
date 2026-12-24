@@ -1,6 +1,6 @@
 // Söylenen ya da yazılan sayımı satırlara çevirir.
 // "iki koli şeker 5 adet un" ve "şeker iki koli, un beş adet" ikisi de olur.
-// İsteğe bağlı ekler: "kolide 24", "tanesi 40 lira".
+// İsteğe bağlı ekler: "kolide 24", "40 lira" (tanesinin satış fiyatı).
 import { fold } from './format.js';
 
 const ONES = { sıfır: 0, bir: 1, iki: 2, üç: 3, dört: 4, beş: 5, altı: 6, yedi: 7, sekiz: 8, dokuz: 9 };
@@ -59,16 +59,17 @@ function tokenize(text) {
         continue;
       }
     }
-    if (/^(tanesi|adedi|alışı|fiyatı)$/.test(w)) {
-      const n = readNumber(words, i + 1);
-      if (n && n.value > 0) {
+    const labelled = /^(tanesi|adedi|satışı|fiyatı)$/.test(w);
+    {
+      const n = readNumber(words, i + (labelled ? 1 : 0));
+      if (n && n.value > 0 && (labelled || /^(lira|tl)$/.test(words[n.next] ?? ''))) {
         let kurus = Math.round(n.value * 100), next = n.next;
         if (/^(lira|tl)$/.test(words[next] ?? '')) {
           next++;
           const k = readNumber(words, next);
           if (k && words[k.next] === 'kuruş') { kurus += Math.round(k.value); next = k.next + 1; }
         }
-        tokens.push({ type: 'cost', value: kurus });
+        tokens.push({ type: 'price', value: kurus });
         i = next;
         continue;
       }
@@ -88,7 +89,7 @@ function tokenize(text) {
   return tokens;
 }
 
-const blank = () => ({ words: [], qty: [], cases: 0, units: 0, caseSize: null, costKurus: null, nameFirst: false });
+const blank = () => ({ words: [], qty: [], cases: 0, units: 0, caseSize: null, priceKurus: null, nameFirst: false });
 
 // { rows, rest }: rest, miktarı ya da adı eksik kaldığı için satır olamayan metin.
 export function parseCount(text) {
@@ -99,7 +100,7 @@ export function parseCount(text) {
     if (name() && cur.qty.length) {
       const n = name();
       rows.push({ name: n[0].toLocaleUpperCase('tr') + n.slice(1), cases: cur.cases, units: cur.units,
-        caseSize: cur.caseSize, costKurus: cur.costKurus });
+        caseSize: cur.caseSize, priceKurus: cur.priceKurus });
     } else if (cur.words.length || cur.qty.length) rest.push([...cur.qty, ...cur.words].join(' '));
     cur = blank();
   };
@@ -119,7 +120,7 @@ export function parseCount(text) {
       cur[kind] += t[kind];
       cur.qty.push(t.text);
     } else if (t.type === 'size') cur.caseSize = t.value;
-    else cur.costKurus = t.value;
+    else cur.priceKurus = t.value;
   });
   flush();
   return { rows, rest: rest.join(' ') };
@@ -131,7 +132,7 @@ export const totalUnits = (r) =>
   !r.cases ? r.units : r.caseSize ? Math.round(r.cases * r.caseSize) + r.units : null;
 export const rowValue = (r) => {
   const n = totalUnits(r);
-  return n == null || r.costKurus == null ? null : n * r.costKurus;
+  return n == null || r.priceKurus == null ? null : n * r.priceKurus;
 };
 export const quantityText = (r) =>
   [r.cases && `${String(r.cases).replace('.', ',')} koli`, (r.units || !r.cases) && `${r.units} adet`].filter(Boolean).join(' + ');

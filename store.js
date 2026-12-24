@@ -8,7 +8,7 @@
 // customers: { id, name, phone }
 // payments : { id, customerId, amountKurus, at }   (veresiye tahsilatı)
 // counts   : { id, name, at }   (depo sayımı)
-// countRows: { id, countId, at, name, barcode|null, cases, units, caseSize|null, costKurus|null }
+// countRows: { id, countId, at, name, barcode|null, cases, units, caseSize|null, priceKurus|null }
 // Müşteri borcu saklanmaz; iptal edilmemiş veresiye satışlar - tahsilatlar olarak hesaplanır.
 
 import { fold } from './format.js';
@@ -136,9 +136,13 @@ export const customerAccounts = () =>
   });
 
 /* Depo sayımı */
-export const listCounts = () => tx(['counts', 'countRows'], 'readonly', async (counts, rows) => {
-  const [cs, rs] = await Promise.all([ask(counts.getAll()), ask(rows.getAll())]);
-  return cs.map((c) => ({ ...c, rows: rs.filter((r) => r.countId === c.id) }));
+export const listCounts = () => tx(['counts', 'countRows', 'products'], 'readonly', async (counts, rows, products) => {
+  const [cs, rs, ps] = await Promise.all([ask(counts.getAll()), ask(rows.getAll()), ask(products.getAll())]);
+  // İlk sürüm alış fiyatı (costKurus) tutuyordu; o satırlar satış fiyatını kayıtlı üründen alır.
+  const prices = new Map(ps.map((p) => [p.barcode, p.priceKurus]));
+  const list = rs.map(({ costKurus, ...r }) =>
+    (r.priceKurus === undefined ? { ...r, priceKurus: prices.get(r.barcode) ?? null } : r));
+  return cs.map((c) => ({ ...c, rows: list.filter((r) => r.countId === c.id) }));
 });
 export const addCount = async (name) => {
   const id = crypto.randomUUID();
@@ -159,7 +163,8 @@ function matchProduct(name, products) {
   });
   return hits.length === 1 ? hits[0] : null;
 }
-// Söylenmeyen fiyat ve koli içi adedi, aynı adlı son sayım satırından ya da kayıtlı üründen gelir.
+// Söylenmeyen fiyat kayıtlı ürünün güncel satış fiyatından, yoksa aynı adlı son sayım satırından gelir.
+// Koli içi adedi de o satırdan hatırlanır.
 export const addCountRows = (countId, items) =>
   tx(['countRows', 'products'], 'readwrite', async (rows, products) => {
     const [known, list] = await Promise.all([ask(rows.getAll()), ask(products.getAll())]);
@@ -172,7 +177,7 @@ export const addCountRows = (countId, items) =>
         id: crypto.randomUUID(), countId, at: now + i, name: item.name, barcode: product?.barcode ?? null,
         cases: item.cases, units: item.units,
         caseSize: item.caseSize ?? same.find((r) => r.caseSize)?.caseSize ?? null,
-        costKurus: item.costKurus ?? same.find((r) => r.costKurus)?.costKurus ?? product?.costKurus ?? null,
+        priceKurus: item.priceKurus ?? product?.priceKurus ?? same.find((r) => r.priceKurus)?.priceKurus ?? null,
       });
     });
   });

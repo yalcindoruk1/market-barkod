@@ -43,7 +43,7 @@ export async function drawDepo() {
   $('count-kinds').textContent = rows.length;
   $('count-missing').textContent = missing.length ? `(${missing.length})` : '';
   $('count-note').textContent = missing.length
-    ? `${missing.length} satır toplamda yok, çünkü alış fiyatı ya da koli içi adedi eksik.` : '';
+    ? `${missing.length} satır toplamda yok, çünkü fiyatı ya da koli içi adedi eksik.` : '';
   const shown = onlyMissing ? missing : rows;
   $('count-rows').replaceChildren(...shown.map((r) => {
     const li = el('li'), b = button('', () => openRow(r));
@@ -51,7 +51,7 @@ export async function drawDepo() {
     const left = el('span', 'item-name', r.name);
     left.append(el('span', 'code', quantityText(r) + (r.cases && units != null ? `, toplam ${units} adet` : '')));
     if (value == null) {
-      const lacks = [units == null && 'koli içi adet', r.costKurus == null && 'alış fiyatı'].filter(Boolean).join(' ve ');
+      const lacks = [units == null && 'koli içi adet', r.priceKurus == null && 'fiyat'].filter(Boolean).join(' ve ');
       left.append(el('span', 'code error', `Eksik: ${lacks}`));
     }
     b.append(left, el('span', 'item-price', value == null ? '' : formatPrice(value)));
@@ -84,7 +84,7 @@ function drawPreview() {
   const { rows, rest } = parseCount($('say-text').value);
   $('say-preview').replaceChildren(...rows.map((r) => {
     const li = el('li', 'move');
-    const extra = [r.caseSize && `kolide ${r.caseSize}`, r.costKurus && `tanesi ${formatPrice(r.costKurus)}`].filter(Boolean).join(', ');
+    const extra = [r.caseSize && `kolide ${r.caseSize}`, r.priceKurus && `tanesi ${formatPrice(r.priceKurus)}`].filter(Boolean).join(', ');
     const left = el('span', 'item-name', r.name);
     if (extra) left.append(el('span', 'code', extra));
     li.append(left, el('strong', 'item-price', quantityText(r)));
@@ -199,7 +199,7 @@ async function openRow(row) {
   $('row-cases').value = row?.cases ? String(row.cases).replace('.', ',') : '';
   $('row-units').value = row?.units || '';
   $('row-size').value = row?.caseSize ?? '';
-  $('row-cost').value = row?.costKurus != null ? priceInput(row.costKurus) : '';
+  $('row-price').value = row?.priceKurus != null ? priceInput(row.priceKurus) : '';
   $('row-delete').hidden = !row;
   $('row-match').textContent = '';
   showError('row-error');
@@ -215,15 +215,15 @@ $('row-form').onsubmit = async (e) => {
   const cases = casesText ? Number(casesText) : 0;
   const units = optionalCount($('row-units').value);
   const caseSize = optionalCount($('row-size').value);
-  const costKurus = optionalPrice($('row-cost').value);
+  const priceKurus = optionalPrice($('row-price').value);
   if (!name) return showError('row-error', 'Ürün adını yaz.');
   if (!/^\d{0,5}(\.\d{1,2})?$/.test(casesText) || units === undefined || units < 0) {
     return showError('row-error', 'Koli ve adedi 12 gibi yaz.');
   }
   if (!cases && !units) return showError('row-error', 'Koli ya da adet yaz.');
   if (caseSize === undefined || (caseSize !== null && caseSize < 1)) return showError('row-error', 'Koli içi adedi 24 gibi yaz ya da boş bırak.');
-  if (costKurus === undefined) return showError('row-error', 'Alış fiyatını 24,50 gibi yaz ya da boş bırak.');
-  const values = { name, cases, units: units ?? 0, caseSize, costKurus };
+  if (priceKurus === undefined) return showError('row-error', 'Fiyatı 24,50 gibi yaz ya da boş bırak.');
+  const values = { name, cases, units: units ?? 0, caseSize, priceKurus };
   const ok = await saving('row-error', () =>
     editing ? saveCountRow({ ...editing, ...values }) : addCountRows(openId, [values]));
   if (ok) { $('count-row').close(); changed(); }
@@ -238,9 +238,9 @@ $('count-export').onclick = async () => {
   const cell = (v) => `"${String(v ?? '').replaceAll('"', '""')}"`;
   const num = (v) => (v == null ? '' : String(v).replace('.', ','));
   const money = (k) => (k == null ? '' : priceInput(k));
-  const lines = [['Ürün', 'Koli', 'Adet', 'Koli içi', 'Toplam adet', 'Alış fiyatı (TL)', 'Tutar (TL)', 'Sayıldı'].map(cell).join(';'),
+  const lines = [['Ürün', 'Koli', 'Adet', 'Koli içi', 'Toplam adet', 'Satış fiyatı (TL)', 'Tutar (TL)', 'Sayıldı'].map(cell).join(';'),
     ...count.rows.sort((a, b) => a.name.localeCompare(b.name, 'tr') || a.at - b.at).map((r) =>
-      [cell(r.name), num(r.cases), num(r.units), num(r.caseSize), num(totalUnits(r)), money(r.costKurus), money(rowValue(r)), cell(formatTime(r.at))].join(';')),
+      [cell(r.name), num(r.cases), num(r.units), num(r.caseSize), num(totalUnits(r)), money(r.priceKurus), money(rowValue(r)), cell(formatTime(r.at))].join(';')),
     [cell('Toplam'), '', '', '', '', '', money(sumValue(count.rows)), ''].join(';')];
   await shareFile(new File([`\ufeff${lines.join('\r\n')}`], `${count.name}.csv`, { type: 'text/csv' }));
 };

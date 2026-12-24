@@ -79,7 +79,7 @@
         <h1 id="count-name"></h1>
         <div class="card" id="say">
           <label for="say-text">Kutuya dokun, klavyedeki mikrofona bas ve say</label>
-          <textarea id="say-text" rows="3" autocomplete="off" placeholder="2 koli şeker, 3 koli çay, 5 adet deterjan"></textarea>
+          <textarea id="say-text" rows="3" autocomplete="off" placeholder="2 koli şeker 40 lira, 3 koli çay, 5 adet deterjan"></textarea>
           <ul id="say-preview" class="rows"></ul>
           <p id="say-rest" class="error small"></p>
           <button id="say-add" class="primary wide" hidden></button>
@@ -90,7 +90,7 @@
           <p id="say-status" class="hint" role="status"></p>
         </div>
         <div class="two tiles">
-          <div class="tile"><p class="code">Toplam (alış)</p><p id="count-value" class="figure"></p></div>
+          <div class="tile"><p class="code">Toplam (satış)</p><p id="count-value" class="figure"></p></div>
           <div class="tile"><p class="code">Satır</p><p id="count-kinds" class="figure"></p></div>
         </div>
         <p id="count-note" class="hint"></p>
@@ -278,8 +278,8 @@
           <input id="row-size" inputmode="numeric" autocomplete="off">
         </div>
         <div>
-          <label for="row-cost">Tanesinin alış fiyatı</label>
-          <input id="row-cost" inputmode="decimal" autocomplete="off">
+          <label for="row-price">Tanesinin satış fiyatı</label>
+          <input id="row-price" inputmode="decimal" autocomplete="off">
         </div>
       </div>
       <p id="row-error" class="error" role="alert" hidden></p>

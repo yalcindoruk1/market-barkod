@@ -35,7 +35,7 @@ const VALID = {
   counts: (c) => text(c.id) && text(c.name) && int(c.at),
   countRows: (r) => text(r.id) && text(r.countId) && int(r.at) && text(r.name) && maybe(text)(r.barcode) &&
     Number.isFinite(r.cases) && r.cases >= 0 && int(r.units) && r.units >= 0 &&
-    maybe(price)(r.caseSize) && maybe(price)(r.costKurus),
+    maybe(price)(r.caseSize) && maybe(price)(r.priceKurus),
 };
 
 $('import').onclick = () => $('import-file').click();
