@@ -275,11 +275,15 @@ button:disabled { opacity: .5; }
 #splash .wheel { transform-box: fill-box; transform-origin: center; animation: pop .375s ease-out 1.125s backwards; }
 #splash .bars { animation: fade .375s ease-out 1.05s backwards; }
 #splash text { font: 600 34px system-ui, sans-serif; letter-spacing: 15px; animation: fade .45s ease-out 1.2s backwards; }
-#splash .beam { stroke: var(--red); stroke-width: 5; stroke-linecap: round; opacity: 0; animation: beam .75s ease-in-out 1.425s; }
+/* Kendi kırmızısı var: --red koyu temada yazı okunsun diye pembeye kaçar. */
+#splash .beam { fill: light-dark(#e3000f, #ff1420); opacity: 0; animation: beam .8s cubic-bezier(.45, 0, .4, 1) 1.4s; }
+/* Işıma barkodun arkasında: beyazın üstüne düşen kırmızı pembe görünür. Açık temada bu yüzden hiç yok. */
+#splash .glow { fill: url(#beam-glow); }
+#beam-glow stop { stop-color: light-dark(transparent, #ff1420); }
 @keyframes draw { from { stroke-dashoffset: 1.05; opacity: 0; } 5% { opacity: 1; } to { stroke-dashoffset: 0; } }
 @keyframes pop { from { transform: scale(0); } }
 @keyframes fade { from { opacity: 0; } }
-@keyframes beam { from { transform: translateY(-42px); opacity: 1; } 85% { opacity: 1; } to { transform: translateY(42px); opacity: 0; } }
+@keyframes beam { from { transform: translateY(-48px); opacity: 0; } 12%, 85% { opacity: 1; } to { transform: translateY(48px); opacity: 0; } }
 @keyframes splash-out { to { opacity: 0; visibility: hidden; } }
 
 /* Sekme ve pencere geçişleri */
