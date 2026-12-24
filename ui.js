@@ -1,3 +1,5 @@
+import { ting } from './ses.js';
+
 export const $ = (id) => document.getElementById(id);
 export const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -24,6 +26,25 @@ export const icon = (name) => {
 // Yan yana seçeneklerden birini işaretler.
 export const press = (group, chosen) =>
   $(group).querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === chosen)));
+
+// Yeni eklenen kayıt: zil çalar, göründüğü her listede 5 saniye yeşil çerçeveyle durur.
+const fresh = new Map(); // anahtar -> { born, seen: yer -> ilk çizildiği an }
+export function markNew(keys, quiet = false) {
+  for (const key of keys) fresh.set(key, { born: Date.now(), seen: new Map() });
+  if (!quiet) ting();
+}
+export function glow(node, key, place) {
+  const f = fresh.get(key), now = Date.now();
+  if (!f) return;
+  if (!f.seen.has(place)) {
+    if (now - f.born > 60000) return;
+    f.seen.set(place, now);
+  }
+  const age = now - f.seen.get(place);
+  if (age >= 5000) return;
+  node.classList.add('fresh');
+  node.style.animationDelay = `-${age}ms`; // liste yeniden çizilse de süre baştan başlamaz
+}
 
 // Veri değişince ekranda açık olan sekme kendini yeniler.
 export const changed = () => document.dispatchEvent(new Event('data-changed'));

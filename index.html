@@ -7,6 +7,7 @@
   <script>
     // Seçilen tema sayfa çizilmeden uygulanır, yoksa açılışta bir an öbür renk görünür.
     document.documentElement.dataset.theme = localStorage.getItem('barkod-tema') ?? 'auto';
+    if (localStorage.getItem('barkod-acilis') === '0') document.documentElement.dataset.splash = 'off';
   </script>
   <meta name="theme-color" content="#f5f5f6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0a0a0b" media="(prefers-color-scheme: dark)">
@@ -47,6 +48,7 @@
     <symbol id="i-depo" viewBox="0 0 24 24"><path d="M3 21V9l9-5 9 5v12M7 21v-9h10v9M7 16.5h10"/></symbol>
     <symbol id="i-credit" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M10 8h5M10 12h5"/></symbol>
     <symbol id="i-report" viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></symbol>
     <symbol id="i-in" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4 20h16"/></symbol>
     <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></symbol>
   </svg>
@@ -83,7 +85,7 @@
     </section>
 
     <section id="view-list" hidden>
-      <header><h1>Ürünler <span id="count"></span></h1><button id="backup-open" class="plain">Ayarlar</button></header>
+      <header><h1>Ürünler <span id="count"></span></h1></header>
       <input id="search" type="search" placeholder="Ad veya barkod ara" aria-label="Ürün ara">
       <div id="filter" class="segments" role="group" aria-label="Filtre">
         <button data-low="" aria-pressed="true">Tümü</button>
@@ -179,6 +181,32 @@
       <h2>Son satışlar</h2>
       <ul id="report-sales" class="rows"></ul>
     </section>
+
+    <section id="view-settings" hidden>
+      <h1>Ayarlar</h1>
+      <h2>Görünüm</h2>
+      <div id="theme" class="segments" role="group" aria-label="Görünüm">
+        <button data-theme="light">Açık</button>
+        <button data-theme="dark">Koyu</button>
+        <button data-theme="auto">Otomatik</button>
+      </div>
+      <label class="switch-row"><span>Açılış animasyonu</span><input id="splash-on" type="checkbox"></label>
+      <h2>Ses</h2>
+      <label class="switch-row"><span>Okutma ve ekleme sesleri</span><input id="sound" type="checkbox"></label>
+      <h2>Yedek</h2>
+      <p class="hint">Ürünler, satışlar, veresiyeler ve sayımlar sadece bu telefonda durur. Arada bir yedek al. Dosyada müşteri borçları da var, kimseyle paylaşma.</p>
+      <p id="backup-last" class="hint"></p>
+      <button id="export" class="primary wide">Yedek al</button>
+      <button id="import" class="wide">Yedekten yükle</button>
+      <input id="import-file" type="file" accept=".json,application/json" hidden>
+      <p id="backup-status" role="status"></p>
+      <h2>Kayıtlar</h2>
+      <ul id="records" class="rows"></ul>
+      <h2>Güncelleme</h2>
+      <p id="version" class="hint"></p>
+      <button id="check-update" class="wide">Yeni sürüm var mı bak</button>
+      <p id="update-status" class="hint" role="status"></p>
+    </section>
   </main>
 
   <div id="update" class="banner" hidden>
@@ -190,12 +218,13 @@
     <div>
       <button data-view="cart"><svg class="icon" aria-hidden="true"><use href="#i-cart"/></svg>Sepet <span id="cart-count" hidden></span></button>
       <button data-view="list"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Ürünler</button>
+      <button data-view="depo"><svg class="icon" aria-hidden="true"><use href="#i-depo"/></svg>Depo</button>
     </div>
     <button id="home" data-view="scan" aria-current="page" aria-label="Barkod okut"><svg aria-hidden="true"><use href="#i-doruk"/></svg></button>
     <div>
-      <button data-view="depo"><svg class="icon" aria-hidden="true"><use href="#i-depo"/></svg>Depo</button>
       <button data-view="credit"><svg class="icon" aria-hidden="true"><use href="#i-credit"/></svg>Veresiye</button>
       <button data-view="report"><svg class="icon" aria-hidden="true"><use href="#i-report"/></svg>Rapor</button>
+      <button data-view="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Ayarlar</button>
     </div>
   </nav>
 
@@ -380,21 +409,6 @@
     </form>
   </dialog>
 
-  <dialog id="backup">
-    <h2>Görünüm</h2>
-    <div id="theme" class="segments" role="group" aria-label="Görünüm">
-      <button data-theme="light">Açık</button>
-      <button data-theme="dark">Koyu</button>
-      <button data-theme="auto">Otomatik</button>
-    </div>
-    <h2>Yedek</h2>
-    <p class="hint">Ürünler, satışlar, veresiyeler ve sayımlar sadece bu telefonda durur. Arada bir yedek al. Dosyada müşteri borçları da var, kimseyle paylaşma.</p>
-    <button id="export" class="primary">Yedek al</button>
-    <button id="import">Yedekten yükle</button>
-    <input id="import-file" type="file" accept=".json,application/json" hidden>
-    <p id="backup-status" role="status"></p>
-    <button data-close>Kapat</button>
-  </dialog>
 
   <script src="vendor/zxing-reader.js"></script>
   <script type="module" src="app.js"></script>

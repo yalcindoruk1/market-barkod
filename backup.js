@@ -1,11 +1,11 @@
 import { dump, restore } from './store.js';
 import { $, changed, el } from './ui.js';
 
-// Telefonda paylaşma menüsünü açar, bilgisayarda indirir.
+// Telefonda paylaşma menüsünü açar, bilgisayarda indirir. Vazgeçilirse false döner.
 export async function shareFile(file) {
   if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
-    try { await navigator.share({ files: [file] }); return; } catch (err) {
-      if (err.name === 'AbortError') return;
+    try { await navigator.share({ files: [file] }); return true; } catch (err) {
+      if (err.name === 'AbortError') return false;
     }
   }
   const a = el('a');
@@ -13,10 +13,16 @@ export async function shareFile(file) {
   a.download = file.name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return true;
 }
+const LAST_KEY = 'barkod-son-yedek';
+export const lastBackup = () => Number(localStorage.getItem(LAST_KEY)) || null;
 $('export').onclick = async () => {
   const name = `market-barkod-${new Date().toLocaleDateString('sv')}.json`;
-  await shareFile(new File([JSON.stringify({ version: 3, ...await dump() })], name, { type: 'application/json' }));
+  const shared = await shareFile(new File([JSON.stringify({ version: 3, ...await dump() })], name, { type: 'application/json' }));
+  if (!shared) return;
+  localStorage.setItem(LAST_KEY, Date.now());
+  changed();
 };
 
 const text = (v) => typeof v === 'string' && v.length > 0;

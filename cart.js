@@ -1,7 +1,7 @@
 import { addCustomer, allProducts, customerAccounts, recordSale } from './store.js';
 import { formatPrice, parsePrice } from './format.js';
 import { thumb } from './photo.js';
-import { $, button, changed, confirmTap, el, saving, showError, toast } from './ui.js';
+import { $, button, changed, confirmTap, el, glow, markNew, saving, showError, toast } from './ui.js';
 
 // Sepet telefonda saklanır; uygulama kapansa da kaybolmaz.
 // Satır: { barcode, qty } ya da barkodsuz ürün için { id, name, priceKurus, qty }
@@ -31,10 +31,11 @@ export async function drawCartBar() {
   $('cart-bar-text').textContent = `${rows.reduce((sum, r) => sum + r.qty, 0)} ürün, ${formatPrice(total(rows))}`;
 }
 
-export function addToCart(product) {
+export function addToCart(product, quiet = false) {
   const line = cart.find((l) => l.barcode === product.barcode);
   if (line) line.qty++; else cart.push({ barcode: product.barcode, qty: 1 });
   store();
+  markNew([`c:${product.barcode}`], quiet);
   toast(`Sepette ${line?.qty ?? 1} adet ${product.name}`);
 }
 
@@ -73,6 +74,7 @@ export async function drawCart(keepPhotos = false) {
     qty.append(minus, el('span', '', String(r.qty)), plus);
     const side = el('div', 'cart-side');
     side.append(el('strong', 'item-price', formatPrice(r.qty * r.priceKurus)), qty);
+    glow(li, `c:${r.barcode ?? r.line.id}`, 'cart');
     li.append(old.get(r.barcode) ?? thumb(r.barcode, r.name), info, side);
     return li;
   }));
@@ -92,7 +94,9 @@ $('custom-form').onsubmit = (e) => {
   e.preventDefault();
   const priceKurus = parsePrice($('custom-price').value);
   if (!priceKurus) return showError('custom-error', 'Tutarı 24,50 gibi yaz.');
-  cart.push({ id: crypto.randomUUID(), name: $('custom-name').value.trim() || 'Barkodsuz ürün', priceKurus, qty: 1 });
+  const id = crypto.randomUUID();
+  cart.push({ id, name: $('custom-name').value.trim() || 'Barkodsuz ürün', priceKurus, qty: 1 });
+  markNew([`c:${id}`]);
   store();
   $('custom').close();
   drawCart();

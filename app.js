@@ -6,29 +6,10 @@ import { openEditor, openReceive } from './editor.js';
 import { addToCart, drawCart, drawCartBar } from './cart.js';
 import { drawCredit } from './credit.js';
 import { drawDepo, stopListening } from './depo.js';
+import { drawSettings } from './ayarlar.js';
 import { drawReport } from './report.js';
-import './backup.js';
-import { $, button, el, icon, press } from './ui.js';
-
-/* Ses: iPhone, sesi ancak bir dokunuştan sonra açar. */
-let audio;
-function unlockAudio() {
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
-  audio ??= new Ctx();
-  audio.resume().catch(() => {});
-}
-function beep(freq) {
-  navigator.vibrate?.(60);
-  if (audio?.state !== 'running') return;
-  const osc = audio.createOscillator(), gain = audio.createGain();
-  osc.frequency.value = freq;
-  gain.gain.setValueAtTime(0.25, audio.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.15);
-  osc.connect(gain).connect(audio.destination);
-  osc.start();
-  osc.stop(audio.currentTime + 0.16);
-}
+import { beep, unlockAudio } from './ses.js';
+import { $, button, el, glow, icon, press } from './ui.js';
 
 /* Okutma */
 const scanner = new Scanner($('video'), (code) => lookup(code), showCameraError);
@@ -66,7 +47,7 @@ $('start').onclick = () => { unlockAudio(); startCamera(); };
 function syncCamera() {
   const visible = !document.hidden && !$('view-scan').hidden;
   if (!visible) scanner.stop();
-  else if (wantCamera && !scanner.running) { audio?.resume().catch(() => {}); startCamera(); }
+  else if (wantCamera && !scanner.running) { unlockAudio(); startCamera(); }
 }
 document.addEventListener('visibilitychange', syncCamera);
 
@@ -77,12 +58,13 @@ async function lookup(raw) {
   if (id !== lookupId) return;
   beep(product ? 1200 : 400);
   showResult(barcode, product, photo);
-  if (product && document.body.dataset.mode === 'sale') addToCart(product);
+  if (product && document.body.dataset.mode === 'sale') addToCart(product, true); // okutma sesi zaten çaldı
 }
 
 function showResult(barcode, product, photo) {
   const card = el('div', product ? 'card' : 'card unknown');
   card.dataset.barcode = barcode;
+  glow(card, `p:${barcode}`, 'scan');
   if (!product) {
     card.append(el('p', 'name', 'Bu ürün kayıtlı değil'), el('p', 'code', barcode),
       button('Ürünü ekle', () => openEditor(barcode), 'primary'));
@@ -164,6 +146,7 @@ async function drawList() {
     const left = el('span', 'item-name', p.name);
     left.append(el('span', isLow(p) ? 'code error' : 'code', p.stock == null ? p.barcode : stockText(p)));
     b.append(thumb(p.barcode, p.name), left, el('span', 'item-price', formatPrice(p.priceKurus)));
+    glow(b, `p:${p.barcode}`, 'list');
     li.append(b);
     return li;
   }));
@@ -176,21 +159,10 @@ $('search').oninput = drawList;
 $('filter').querySelectorAll('button').forEach((b) => {
   b.onclick = () => { onlyLow = Boolean(b.dataset.low); press('filter', b); drawList(); };
 });
-$('backup-open').onclick = () => { $('backup-status').textContent = ''; $('backup').showModal(); };
 
-/* Görünüm: açık, koyu ya da telefonun ayarı */
-const THEME_COLORS = { light: '#f5f5f6', dark: '#0a0a0b' };
-const themeMetas = [...document.querySelectorAll('meta[name="theme-color"]')]; // sırayla açık, koyu
-function setTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  localStorage.setItem('barkod-tema', theme);
-  ['light', 'dark'].forEach((own, i) => { themeMetas[i].content = THEME_COLORS[theme] ?? THEME_COLORS[own]; });
-  press('theme', $('theme').querySelector(`[data-theme="${theme}"]`));
-}
-$('theme').querySelectorAll('button').forEach((b) => { b.onclick = () => setTheme(b.dataset.theme); });
-setTheme(document.documentElement.dataset.theme);
-
+/* Açılış */
 const splash = $('splash');
+if (getComputedStyle(splash).display === 'none') splash.remove(); // Ayarlar'dan ya da telefondan kapatılmış
 splash.onclick = () => splash.remove();
 splash.addEventListener('animationend', (e) => { if (e.target === splash) splash.remove(); });
 
@@ -198,6 +170,7 @@ splash.addEventListener('animationend', (e) => { if (e.target === splash) splash
 const VIEWS = {
   scan: () => { drawCartBar(); return refreshResult(); },
   cart: drawCart, list: drawList, depo: drawDepo, credit: drawCredit, report: drawReport,
+  settings: drawSettings,
 };
 let view = 'scan';
 function openView(name) {
@@ -206,6 +179,7 @@ function openView(name) {
   document.querySelector(`nav [data-view="${name}"]`).setAttribute('aria-current', 'page');
   for (const v of Object.keys(VIEWS)) $(`view-${v}`).hidden = v !== name;
   if (name !== 'depo') stopListening();
+  if (name === 'settings') $('backup-status').textContent = '';
   scrollTo(0, 0);
   VIEWS[name]();
   syncCamera();

@@ -2,7 +2,7 @@ import { getPhoto, receiveStock, removeCountRows, removeProduct, saveProduct } f
 import { optionalCount, optionalPrice, parsePrice, priceInput } from './format.js';
 import { fetchPhoto, findOnline, shrinkPhoto } from './photo.js';
 import { quantityText, totalUnits } from './sayim.js';
-import { $, changed, confirmTap, press, saving, showError, toast } from './ui.js';
+import { $, changed, confirmTap, markNew, press, saving, showError, toast } from './ui.js';
 
 let editing = null; // { barcode, photo, token }
 
@@ -16,7 +16,7 @@ function setPhoto(photo) {
 
 export async function openEditor(barcode, product) {
   const photo = product ? await getPhoto(barcode) : null;
-  const session = editing = { barcode, photo };
+  const session = editing = { barcode, photo, isNew: !product };
   $('edit-title').textContent = product ? 'Ürünü düzenle' : 'Yeni ürün';
   $('edit-code').textContent = barcode;
   $('edit-name').value = product?.name ?? '';
@@ -82,9 +82,10 @@ $('edit-form').onsubmit = async (e) => {
   }
   if (caseSize === undefined || (caseSize !== null && caseSize < 1)) return showError('edit-error', 'Koli içi adedi 12 gibi yaz ya da boş bırak.');
   navigator.storage?.persist?.().catch(() => {});
-  const { barcode, photo } = editing;
+  const { barcode, photo, isNew } = editing;
   if (await saving('edit-error', () => saveProduct({ barcode, name, priceKurus, costKurus, stock, minStock, caseSize }, photo))) {
     $('editor').close();
+    if (isNew) markNew([`p:${barcode}`]);
     changed();
   }
 };
@@ -138,6 +139,7 @@ $('receive-form').onsubmit = async (e) => {
   sending = false;
   if (!ok) return;
   localStorage.setItem(IN_FLOOR_KEY, floor);
+  markNew([`p:${receiving.barcode}`, `r:${id}`]);
   $('receive').close();
   toast(`${floor}. kata ${quantityText(row)} eklendi`,
     async () => { if (await saving(null, () => removeCountRows([id]))) changed(); });

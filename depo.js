@@ -4,7 +4,7 @@ import { parseCount, quantityText, rowValue, totalUnits } from './sayim.js';
 import { learnLinks, matchProduct, nameKey, suggest, wordList } from './esles.js';
 import { shrinkPhoto, thumb } from './photo.js';
 import { shareFile } from './backup.js';
-import { $, button, changed, confirmTap, el, press, saving, showError, toast } from './ui.js';
+import { $, button, changed, confirmTap, el, glow, markNew, press, saving, showError, toast } from './ui.js';
 
 const OPEN_KEY = 'barkod-sayim', DRAFT_KEY = 'barkod-sayim-metin';
 let openId = localStorage.getItem(OPEN_KEY);
@@ -100,6 +100,7 @@ const missingParts = (r) =>
 
 function rowItem(r) {
   const li = el('li', 'count-item');
+  glow(li, `r:${r.id}`, 'depo');
   const units = totalUnits(r), value = rowValue(r), lacks = missingParts(r);
   const head = button('', () => {
     expandedId = expandedId === r.id ? null : r.id;
@@ -252,6 +253,7 @@ async function commit(text) {
   let ids;
   if (!await saving(null, async () => { ids = await addCountRows(openId, rows.map((r) => ({ ...r, floor: target, barcode: findProduct(r.name)?.barcode }))); })) return false;
   setText(rest);
+  markNew(ids.map((id) => `r:${id}`));
   toast(`${target}. kat: ${rows.length === 1 ? `${rows[0].name}, ${quantityText(rows[0])}` : `${rows.length} satır eklendi`}`,
     async () => { if (await saving(null, () => removeCountRows(ids))) changed(); });
   changed();
@@ -382,9 +384,12 @@ $('row-form').onsubmit = async (e) => {
   const link = $('row-link').value;
   const values = { floor: Number($('row-floor').value), name, cases, units: units ?? 0, caseSize, priceKurus };
   if (link !== linkBefore) Object.assign(values, { barcode: link || null, noMatch: !link });
-  const ok = await saving('row-error', () =>
-    editing ? saveCountRow({ ...editing, ...values }) : addCountRows(openId, [values]));
+  let ids = [];
+  const ok = await saving('row-error', async () => {
+    if (editing) await saveCountRow({ ...editing, ...values }); else ids = await addCountRows(openId, [values]);
+  });
   if (!ok) return;
+  if (ids.length) markNew(ids.map((id) => `r:${id}`));
   if (fromBox && !parseCount($('say-text').value).rows.length) setText('');
   $('count-row').close();
   changed();
