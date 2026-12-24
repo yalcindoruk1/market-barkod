@@ -178,6 +178,22 @@ $('filter').querySelectorAll('button').forEach((b) => {
 });
 $('backup-open').onclick = () => { $('backup-status').textContent = ''; $('backup').showModal(); };
 
+/* Görünüm: açık, koyu ya da telefonun ayarı */
+const THEME_COLORS = { light: '#f5f5f6', dark: '#0a0a0b' };
+const themeMetas = [...document.querySelectorAll('meta[name="theme-color"]')]; // sırayla açık, koyu
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem('barkod-tema', theme);
+  ['light', 'dark'].forEach((own, i) => { themeMetas[i].content = THEME_COLORS[theme] ?? THEME_COLORS[own]; });
+  press('theme', $('theme').querySelector(`[data-theme="${theme}"]`));
+}
+$('theme').querySelectorAll('button').forEach((b) => { b.onclick = () => setTheme(b.dataset.theme); });
+setTheme(document.documentElement.dataset.theme);
+
+const splash = $('splash');
+splash.onclick = () => splash.remove();
+splash.addEventListener('animationend', (e) => { if (e.target === splash) splash.remove(); });
+
 /* Sekmeler */
 const VIEWS = {
   scan: () => { drawCartBar(); return refreshResult(); },

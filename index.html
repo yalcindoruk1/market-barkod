@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Market Barkod</title>
+  <script>
+    // Seçilen tema sayfa çizilmeden uygulanır, yoksa açılışta bir an öbür renk görünür.
+    document.documentElement.dataset.theme = localStorage.getItem('barkod-tema') ?? 'auto';
+  </script>
   <meta name="theme-color" content="#f5f5f6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0a0a0b" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,6 +18,24 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div id="splash" aria-hidden="true">
+    <svg viewBox="40 85 432 420">
+      <clipPath id="basket"><path d="M184 266H360L334 358H211z"/></clipPath>
+      <g class="letters">
+        <path pathLength="1" d="M64 108H101Q123 108 123 130V164Q123 186 101 186H64V135"/>
+        <path pathLength="1" d="M168 108H183Q205 108 205 130V164Q205 186 183 186H168Q146 186 146 164V130Q146 108 168 108z"/>
+        <path pathLength="1" d="M227 186V108H266Q286 108 286 128.5Q286 149 266 149H248L285 186"/>
+        <path pathLength="1" d="M308 108V164Q308 186 330 186H345Q367 186 367 164V108"/>
+        <path pathLength="1" d="M390 108V186"/>
+        <path pathLength="1" d="M446 108L405 147L446 186"/>
+      </g>
+      <g class="bars" clip-path="url(#basket)"><rect x="184" y="266" width="16" height="92"/><rect x="208" y="266" width="9" height="92"/><rect x="224" y="266" width="18" height="92"/><rect x="249" y="266" width="9" height="92"/><rect x="266" y="266" width="24" height="92"/><rect x="297" y="266" width="10" height="92"/><rect x="314" y="266" width="14" height="92"/><rect x="335" y="266" width="8" height="92"/><rect x="351" y="266" width="9" height="92"/></g>
+      <path class="cart" pathLength="1" d="M134 240H168L208 382H334"/>
+      <circle class="wheel" cx="230" cy="420" r="15"/><circle class="wheel" cx="316" cy="420" r="15"/>
+      <path class="beam" d="M172 312H372"/>
+      <text x="256" y="486" text-anchor="middle">TİCARET</text>
+    </svg>
+  </div>
   <svg hidden>
     <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9v6M12 9v6M16 9v6"/></symbol>
     <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 11h10l2-8H6.3"/><circle cx="9" cy="19" r="1.3"/><circle cx="16.5" cy="19" r="1.3"/></symbol>
@@ -57,7 +79,7 @@
     </section>
 
     <section id="view-list" hidden>
-      <header><h1>Ürünler <span id="count"></span></h1><button id="backup-open" class="plain">Yedek</button></header>
+      <header><h1>Ürünler <span id="count"></span></h1><button id="backup-open" class="plain">Ayarlar</button></header>
       <input id="search" type="search" placeholder="Ad veya barkod ara" aria-label="Ürün ara">
       <div id="filter" class="segments" role="group" aria-label="Filtre">
         <button data-low="" aria-pressed="true">Tümü</button>
@@ -351,6 +373,12 @@
   </dialog>
 
   <dialog id="backup">
+    <h2>Görünüm</h2>
+    <div id="theme" class="segments" role="group" aria-label="Görünüm">
+      <button data-theme="light">Açık</button>
+      <button data-theme="dark">Koyu</button>
+      <button data-theme="auto">Otomatik</button>
+    </div>
     <h2>Yedek</h2>
     <p class="hint">Ürünler, satışlar, veresiyeler ve sayımlar sadece bu telefonda durur. Arada bir yedek al. Dosyada müşteri borçları da var, kimseyle paylaşma.</p>
     <button id="export" class="primary">Yedek al</button>

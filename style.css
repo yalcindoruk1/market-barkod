@@ -11,6 +11,8 @@
   /* Tek renk kırmızı: silme ve azalan stok uyarıları gözden kaçmasın. */
   --red: light-dark(#b42318, #ff9c92);
 }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body {
@@ -247,3 +249,40 @@ button:disabled { opacity: .5; }
 #say-pick-title:empty { display: none; }
 .pick { width: 100%; display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 6px 12px 6px 6px; text-align: left; }
 .pick .thumb, .pick .thumb img { width: 44px; height: 44px; }
+
+#backup h2:first-child { margin-top: 0; }
+#theme { margin-top: 10px; }
+#theme button { padding: 6px 4px; font-size: 16px; }
+
+/* Açılış: amblem kendini çizer, okuyucu ışığı geçer. Kendiliğinden biter, dokununca hemen kapanır. */
+#splash {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  background: var(--bg); animation: splash-out .28s ease-in 1.5s forwards;
+}
+#splash svg { width: min(68vw, 300px); overflow: visible; fill: var(--accent); }
+#splash :is(.letters, .cart) { fill: none; stroke: var(--accent); stroke-linecap: round; stroke-linejoin: round; stroke-width: 17; }
+#splash :is(.letters path, .cart) { stroke-dasharray: 1 2; animation: draw .5s cubic-bezier(.5, 0, .2, 1) backwards; }
+#splash .letters path:nth-child(2) { animation-delay: .07s; }
+#splash .letters path:nth-child(3) { animation-delay: .14s; }
+#splash .letters path:nth-child(4) { animation-delay: .21s; }
+#splash .letters path:nth-child(n+5) { animation-delay: .28s; }
+#splash .cart { animation-delay: .35s; }
+#splash .wheel { transform-box: fill-box; transform-origin: center; animation: pop .25s ease-out .75s backwards; }
+#splash .bars { animation: fade .25s ease-out .7s backwards; }
+#splash text { font: 600 34px system-ui, sans-serif; letter-spacing: 15px; animation: fade .3s ease-out .8s backwards; }
+#splash .beam { stroke: var(--red); stroke-width: 5; stroke-linecap: round; opacity: 0; animation: beam .5s ease-in-out .95s; }
+@keyframes draw { from { stroke-dashoffset: 1.05; opacity: 0; } 5% { opacity: 1; } to { stroke-dashoffset: 0; } }
+@keyframes pop { from { transform: scale(0); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes beam { from { transform: translateY(-42px); opacity: 1; } 85% { opacity: 1; } to { transform: translateY(42px); opacity: 0; } }
+@keyframes splash-out { to { opacity: 0; visibility: hidden; } }
+
+/* Sekme ve pencere geçişleri */
+main > section { animation: fade .16s ease-out; }
+dialog[open] { animation: rise .2s ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+@media (prefers-reduced-motion: reduce) {
+  #splash { display: none; }
+  main > section, dialog[open] { animation: none; }
+}
+dialog .segments button { width: auto; margin: 0; }
