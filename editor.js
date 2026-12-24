@@ -1,7 +1,8 @@
-import { getPhoto, receiveStock, removeProduct, saveProduct } from './store.js';
-import { formatPrice, optionalCount, optionalPrice, parsePrice, priceInput } from './format.js';
+import { getPhoto, receiveStock, removeCountRows, removeProduct, saveProduct } from './store.js';
+import { optionalCount, optionalPrice, parsePrice, priceInput } from './format.js';
 import { fetchPhoto, findOnline, shrinkPhoto } from './photo.js';
-import { $, changed, confirmTap, saving, showError, toast } from './ui.js';
+import { quantityText, totalUnits } from './sayim.js';
+import { $, changed, confirmTap, press, saving, showError, toast } from './ui.js';
 
 let editing = null; // { barcode, photo, token }
 
@@ -22,6 +23,7 @@ export async function openEditor(barcode, product) {
   $('edit-price').value = product ? priceInput(product.priceKurus) : '';
   $('edit-cost').value = product?.costKurus != null ? priceInput(product.costKurus) : '';
   $('edit-stock').value = product?.stock ?? '';
+  $('edit-size').value = product?.caseSize ?? '';
   $('edit-min').value = product?.minStock ?? '';
   $('edit-delete').hidden = !product;
   $('edit-online').textContent = '';
@@ -70,6 +72,7 @@ $('edit-form').onsubmit = async (e) => {
   const priceKurus = parsePrice($('edit-price').value);
   const costKurus = optionalPrice($('edit-cost').value);
   const stock = optionalCount($('edit-stock').value);
+  const caseSize = optionalCount($('edit-size').value);
   const minStock = optionalCount($('edit-min').value);
   if (!name) return showError('edit-error', 'Ürün adını yaz.');
   if (!priceKurus) return showError('edit-error', 'Satış fiyatını 24,50 gibi yaz.');
@@ -77,9 +80,10 @@ $('edit-form').onsubmit = async (e) => {
   if (stock === undefined || minStock === undefined || minStock < 0) {
     return showError('edit-error', 'Adetleri 12 gibi tam sayı yaz ya da boş bırak.');
   }
+  if (caseSize === undefined || (caseSize !== null && caseSize < 1)) return showError('edit-error', 'Koli içi adedi 12 gibi yaz ya da boş bırak.');
   navigator.storage?.persist?.().catch(() => {});
   const { barcode, photo } = editing;
-  if (await saving('edit-error', () => saveProduct({ barcode, name, priceKurus, costKurus, stock, minStock }, photo))) {
+  if (await saving('edit-error', () => saveProduct({ barcode, name, priceKurus, costKurus, stock, minStock, caseSize }, photo))) {
     $('editor').close();
     changed();
   }
@@ -90,24 +94,52 @@ confirmTap($('edit-delete'), async () => {
 }, 'Silmek için tekrar dokun');
 
 /* Mal geldi */
+const IN_FLOOR_KEY = 'barkod-gelen-kat';
 let receiving = null;
+let receiveFloor = Number(localStorage.getItem(IN_FLOOR_KEY) ?? 2);
+const pickFloor = () => press('receive-floor', $('receive-floor').querySelector(`[data-floor="${receiveFloor}"]`));
+$('receive-floor').querySelectorAll('button').forEach((b) => {
+  b.onclick = () => { receiveFloor = Number(b.dataset.floor); pickFloor(); };
+});
+const readReceive = () => ({
+  cases: optionalCount($('receive-cases').value), caseSize: optionalCount($('receive-size').value),
+  units: optionalCount($('receive-qty').value),
+});
+function drawReceiveTotal() {
+  const total = totalUnits({ ...readReceive() });
+  $('receive-total').textContent = total > 0 ? `Toplam ${total} adet` : '';
+}
+for (const id of ['receive-cases', 'receive-size', 'receive-qty']) $(id).oninput = drawReceiveTotal;
 export function openReceive(product) {
   receiving = product;
   $('receive-name').textContent = product.name;
-  $('receive-qty').value = '';
+  $('receive-cases').value = $('receive-qty').value = '';
+  $('receive-size').value = product.caseSize ?? '';
   $('receive-cost').value = product.costKurus != null ? priceInput(product.costKurus) : '';
+  pickFloor();
+  drawReceiveTotal();
   showError('receive-error');
   $('receive').showModal();
 }
+let sending = false;
 $('receive-form').onsubmit = async (e) => {
   e.preventDefault();
-  const qty = optionalCount($('receive-qty').value);
-  const cost = optionalPrice($('receive-cost').value);
-  if (!qty || qty < 0) return showError('receive-error', 'Gelen adedi 24 gibi yaz.');
-  if (cost === undefined) return showError('receive-error', 'Alış fiyatını 24,50 gibi yaz ya da boş bırak.');
-  if (await saving('receive-error', () => receiveStock(receiving.barcode, qty, cost))) {
-    $('receive').close();
-    toast(`${qty} adet eklendi${cost ? `, alış ${formatPrice(cost)}` : ''}`);
-    changed();
-  }
+  if (sending) return; // çift dokunuş iki kez yazmasın
+  const { cases, units, caseSize } = readReceive();
+  const costKurus = optionalPrice($('receive-cost').value);
+  if ([cases, units, caseSize].some((n) => n === undefined || n < 0)) return showError('receive-error', 'Sayıları 12 gibi yaz.');
+  if (!cases && !units) return showError('receive-error', 'Kaç koli ya da kaç adet geldiğini yaz.');
+  if (cases && !caseSize) return showError('receive-error', 'Bir kolide kaç adet olduğunu yaz.');
+  if (costKurus === undefined) return showError('receive-error', 'Alış fiyatını 24,50 gibi yaz ya da boş bırak.');
+  const floor = receiveFloor, row = { cases: cases ?? 0, units: units ?? 0, caseSize: caseSize || null, floor, costKurus };
+  let id;
+  sending = true;
+  const ok = await saving('receive-error', async () => { id = await receiveStock(receiving.barcode, row); });
+  sending = false;
+  if (!ok) return;
+  localStorage.setItem(IN_FLOOR_KEY, floor);
+  $('receive').close();
+  toast(`${floor}. kata ${quantityText(row)} eklendi`,
+    async () => { if (await saving(null, () => removeCountRows([id]))) changed(); });
+  changed();
 };

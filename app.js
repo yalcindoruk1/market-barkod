@@ -1,4 +1,4 @@
-import { allProducts, getPhoto, getProduct } from './store.js';
+import { allProducts, getPhoto, getProduct, syncDepo } from './store.js';
 import { fold, formatPrice, isLow, normalizeBarcode, stockText } from './format.js';
 import { thumb } from './photo.js';
 import { Scanner } from './scanner.js';
@@ -196,6 +196,9 @@ function openView(name) {
 }
 document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => openView(b.dataset.view); });
 document.addEventListener('data-changed', () => VIEWS[view]());
+
+// Depo ile Ürünler'in ayrı durduğu sürümden kalan satırları stokla birleştirir.
+syncDepo().then(() => VIEWS[view]()).catch(console.error);
 
 /* Güncelleme */
 if (navigator.serviceWorker) {

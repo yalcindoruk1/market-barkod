@@ -1,5 +1,5 @@
-import { addCount, addCountRows, applyStock, getProduct, listCounts, photoKey, planStock, planUndo, removeCount, removeCountRows, saveCountRow, savePhoto, undoStock } from './store.js';
-import { formatPrice, formatTime, optionalCount, optionalPrice, priceInput } from './format.js';
+import { addCount, addCountRows, allProducts, applyStock, listCounts, photoKey, planStock, planUndo, removeCount, removeCountRows, saveCountRow, savePhoto, undoStock } from './store.js';
+import { fold, formatPrice, formatTime, optionalCount, optionalPrice, priceInput } from './format.js';
 import { parseCount, quantityText, rowValue, totalUnits } from './sayim.js';
 import { shrinkPhoto, thumb } from './photo.js';
 import { shareFile } from './backup.js';
@@ -85,7 +85,7 @@ $('count-filter').querySelectorAll('button').forEach((b) => {
   b.onclick = () => { onlyMissing = Boolean(b.dataset.missing); press('count-filter', b); drawDepo(); };
 });
 confirmTap($('count-delete'), async () => {
-  if (await saving(null, () => removeCount(openId))) { setOpen(null); toast('Sayım silindi'); drawDepo(); }
+  if (await saving(null, () => removeCount(openId))) { setOpen(null); toast('Sayım silindi, stoklar değişmedi'); drawDepo(); }
 }, 'Bütün sayım silinecek. Tekrar dokun');
 
 /* Satır: kapalıyken özet, dokununca altında ayrıntı */
@@ -148,12 +148,27 @@ function rowDetails(r, units, value, lacks) {
     button('Fotoğraf', () => { photoRow = r; $('row-photo').click(); }),
     button(lacks ? 'Eksikleri yaz' : 'Düzenle', () => openRow(r), 'primary'));
   const parts = [top];
-  if (r.barcode) {
-    const match = el('p', 'hint');
-    getProduct(r.barcode).then((p) => { if (p) match.textContent = `Kayıtlı ürün: ${p.name}`; }).catch(() => {});
-    parts.push(match);
-  }
+  if (r.received) parts.push(el('p', 'hint', `Mal geldi: ${formatTime(r.at)}`));
+  const match = el('div', 'match');
+  drawMatch(match, r).catch(console.error);
+  parts.push(match);
   return [...parts, actions];
+}
+// Bağlı ürünü yazar; bağlı değilse adı benzeyen ürünleri tek dokunuşla bağlamak için gösterir.
+async function drawMatch(box, r) {
+  const products = await allProducts();
+  const linked = products.find((p) => p.barcode === r.barcode);
+  if (linked) return box.append(el('p', 'hint', `Stoğa eklendiği ürün: ${linked.name}`));
+  const words = fold(r.name).split(/\s+/).filter((w) => w.length > 1);
+  const score = (p) => { const have = fold(p.name).split(/\s+/); return words.filter((w) => have.includes(w)).length; };
+  const near = products.map((p) => [score(p), p]).filter(([n]) => n).sort((a, b) => b[0] - a[0]).slice(0, 4);
+  box.append(el('p', 'hint', near.length
+    ? 'Ürünler’deki stoğa eklenmedi. Hangi ürün olduğunu seç:' : 'Ürünler’de karşılığı yok, stoğa eklenmedi. Düzenle’den seçebilirsin.'));
+  for (const [, p] of near) {
+    box.append(button(p.name, async () => {
+      if (await saving(null, () => saveCountRow({ ...r, barcode: p.barcode, noMatch: false }))) changed();
+    }, 'wide'));
+  }
 }
 async function deleteRow(row, errorId = null) {
   if (!await saving(errorId, () => removeCountRows([row.id]))) return false;
@@ -293,7 +308,7 @@ $('say-listen').onclick = () => {
 document.addEventListener('visibilitychange', () => { if (document.hidden && listening) stopListening(); });
 
 /* Satır düzenleme */
-let editing = null;
+let editing = null, linkBefore = '';
 async function openRow(row) {
   editing = row;
   $('row-title').textContent = row ? 'Satırı düzelt' : 'Elle ekle';
@@ -304,11 +319,12 @@ async function openRow(row) {
   $('row-size').value = row?.caseSize ?? '';
   $('row-price').value = row?.priceKurus != null ? priceInput(row.priceKurus) : '';
   $('row-delete').hidden = !row;
-  $('row-match').textContent = '';
   showError('row-error');
+  const products = (await allProducts()).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  $('row-link').replaceChildren(new Option(row ? 'Bağlı değil' : 'Adından bul', ''), ...products.map((p) => new Option(p.name, p.barcode)));
+  $('row-link').value = products.some((p) => p.barcode === row?.barcode) ? row.barcode : '';
+  linkBefore = $('row-link').value;
   $('count-row').showModal();
-  const product = row?.barcode && await getProduct(row.barcode);
-  if (product && editing === row) $('row-match').textContent = `Kayıtlı ürünle eşleşti: ${product.name}`;
 }
 $('row-add').onclick = () => openRow(null);
 $('row-form').onsubmit = async (e) => {
@@ -326,7 +342,9 @@ $('row-form').onsubmit = async (e) => {
   if (!cases && !units) return showError('row-error', 'Koli ya da adet yaz.');
   if (caseSize === undefined || (caseSize !== null && caseSize < 1)) return showError('row-error', 'Koli içi adedi 24 gibi yaz ya da boş bırak.');
   if (priceKurus === undefined) return showError('row-error', 'Fiyatı 24,50 gibi yaz ya da boş bırak.');
+  const link = $('row-link').value;
   const values = { floor: Number($('row-floor').value), name, cases, units: units ?? 0, caseSize, priceKurus };
+  if (link !== linkBefore) Object.assign(values, { barcode: link || null, noMatch: !link });
   const ok = await saving('row-error', () =>
     editing ? saveCountRow({ ...editing, ...values }) : addCountRows(openId, [values]));
   if (ok) { $('count-row').close(); changed(); }
@@ -365,10 +383,10 @@ async function openStock(undo) {
     ? { changes: await planUndo(openId), incomplete: [], unmatched: [], emptyFloors: [] } : await planStock(openId);
   plan = changes;
   undoing = undo;
-  $('stock-title').textContent = undo ? 'Aktarmayı geri al' : 'Stoklara aktar';
+  $('stock-title').textContent = undo ? 'Eşitlemeyi geri al' : 'Stoğu sayıma eşitle';
   $('stock-help').textContent = undo
-    ? 'Soldaki sayı şimdiki stok, sağdaki geri alınca olacak stok. Aktarmadan sonra yaptığın satışlar korunur.'
-    : 'Soldaki sayı şimdiki stok, sağdaki yeni stok. Yeni stok, üç katta saydıklarının toplamıdır. İşaretini kaldırdığın ürünün stoğu değişmez.';
+    ? 'Soldaki sayı şimdiki stok, sağdaki geri alınca olacak stok. Eşitlemeden sonra yaptığın satışlar korunur.'
+    : 'Soldaki sayı şimdiki stok, sağdaki yeni stok. Yeni stok, üç katta saydıklarının toplamıdır, eskisinin yerine yazılır. Satışlar sayımdan düşmez, bu yüzden sayımı bitirir bitirmez yap. İşaretini kaldırdığın ürünün stoğu değişmez.';
   $('stock-list').replaceChildren(...changes.map((c, i) => {
     const li = el('li'), label = el('label', 'stock-line'), box = el('input');
     box.type = 'checkbox';
@@ -381,10 +399,10 @@ async function openStock(undo) {
     li.append(label);
     return li;
   }));
-  if (!changes.length) $('stock-list').append(el('li', 'hint', undo ? 'Geri alınacak ürün yok.' : 'Aktarılabilecek ürün yok.'));
+  if (!changes.length) $('stock-list').append(el('li', 'hint', undo ? 'Geri alınacak ürün yok.' : 'Stoklar zaten sayımla aynı.'));
   $('stock-skipped').textContent = [
-    incomplete.length && `Koli içi adedi eksik olduğu için aktarılmayacak: ${nameList(incomplete)}.`,
-    unmatched.length && `Ürünler’de karşılığı bulunmadığı için aktarılmayacak: ${nameList(unmatched)}.`,
+    incomplete.length && `Koli içi adedi eksik olduğu için eşitlenmeyecek: ${nameList(incomplete)}.`,
+    unmatched.length && `Ürünler’de karşılığı bulunmadığı için eşitlenmeyecek: ${nameList(unmatched)}.`,
   ].filter(Boolean).join(' ');
   $('stock-empty').textContent = emptyFloors.length && changes.length
     ? `${emptyFloors.map((f) => `${f}.`).join(' ve ')} katta hiç sayım yok. Orada mal varsa önce onu say, yoksa stok eksik yazılır.` : '';

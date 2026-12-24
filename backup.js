@@ -25,7 +25,7 @@ const price = (v) => int(v) && v > 0;
 const maybe = (check) => (v) => v == null || check(v);
 const VALID = {
   products: (p) => text(p.barcode) && text(p.name) && price(p.priceKurus) &&
-    maybe(price)(p.costKurus) && maybe(int)(p.stock) && maybe(int)(p.minStock),
+    maybe(price)(p.costKurus) && maybe(int)(p.stock) && maybe(int)(p.minStock) && maybe(price)(p.caseSize),
   photos: (p) => text(p.barcode) && text(p.dataUrl) && p.dataUrl.startsWith('data:image/'),
   customers: (c) => text(c.id) && text(c.name) && typeof c.phone === 'string',
   payments: (p) => text(p.id) && text(p.customerId) && price(p.amountKurus) && int(p.at),
@@ -36,7 +36,8 @@ const VALID = {
     t.changes.every((x) => text(x.barcode) && text(x.name) && maybe(int)(x.from) && int(x.to)))(c.transfer),
   countRows: (r) => text(r.id) && text(r.countId) && int(r.at) && text(r.name) && maybe(text)(r.barcode) &&
     maybe((f) => [1, 2, 3].includes(f))(r.floor) && Number.isFinite(r.cases) && r.cases >= 0 && int(r.units) && r.units >= 0 &&
-    maybe(price)(r.caseSize) && maybe(price)(r.priceKurus),
+    maybe(price)(r.caseSize) && maybe(price)(r.priceKurus) &&
+    maybe((a) => text(a.barcode) && int(a.units))(r.applied),
 };
 
 $('import').onclick = () => $('import-file').click();

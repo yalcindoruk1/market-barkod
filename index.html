@@ -108,8 +108,9 @@
         <ul id="count-rows" class="rows"></ul>
         <input id="row-photo" type="file" accept="image/*" hidden>
         <div id="count-all">
-          <button id="stock-open" class="primary wide">Stoklara aktar</button>
-          <button id="stock-undo" class="wide" hidden>Son aktarmayı geri al</button>
+          <p class="hint">Saydıkların Ürünler’deki stoğa kendiliğinden eklenir. Üç katı baştan saydıysan ve stok yanlış görünüyorsa sayıma eşitle.</p>
+          <button id="stock-open" class="wide">Stoğu sayıma eşitle</button>
+          <button id="stock-undo" class="wide" hidden>Son eşitlemeyi geri al</button>
           <button id="count-export" class="wide">Excel’e aktar</button>
           <button id="count-delete" class="danger wide">Sayımı sil</button>
         </div>
@@ -196,6 +197,8 @@
           <input id="edit-min" inputmode="numeric" autocomplete="off">
         </div>
       </div>
+      <label for="edit-size">Bir kolide kaç adet</label>
+      <input id="edit-size" inputmode="numeric" autocomplete="off">
       <p id="edit-error" class="error" role="alert" hidden></p>
       <button class="primary">Kaydet</button>
       <button type="button" data-close>Vazgeç</button>
@@ -207,8 +210,25 @@
     <form id="receive-form" novalidate>
       <h2>Mal geldi</h2>
       <p id="receive-name"></p>
-      <label for="receive-qty">Kaç adet geldi</label>
+      <div class="two">
+        <div>
+          <label for="receive-cases">Kaç koli geldi</label>
+          <input id="receive-cases" inputmode="numeric" autocomplete="off">
+        </div>
+        <div>
+          <label for="receive-size">Bir kolide kaç adet</label>
+          <input id="receive-size" inputmode="numeric" autocomplete="off">
+        </div>
+      </div>
+      <label for="receive-qty">Koli dışında kaç adet (varsa)</label>
       <input id="receive-qty" inputmode="numeric" autocomplete="off">
+      <p id="receive-total" class="total-line" role="status"></p>
+      <p class="label">Hangi kata</p>
+      <div id="receive-floor" class="segments" role="group" aria-label="Hangi kata">
+        <button type="button" data-floor="1">1. kat</button>
+        <button type="button" data-floor="2">2. kat</button>
+        <button type="button" data-floor="3">3. kat</button>
+      </div>
       <label for="receive-cost">Tanesinin alış fiyatı (istersen)</label>
       <input id="receive-cost" inputmode="decimal" autocomplete="off">
       <p id="receive-error" class="error" role="alert" hidden></p>
@@ -273,11 +293,12 @@
   <dialog id="count-row">
     <form id="row-form" novalidate>
       <h2 id="row-title"></h2>
-      <p id="row-match" class="hint"></p>
       <label for="row-floor">Kat</label>
       <select id="row-floor"><option value="1">1. kat</option><option value="2">2. kat</option><option value="3">3. kat</option></select>
       <label for="row-name">Ürün adı</label>
       <input id="row-name" autocomplete="off" maxlength="120">
+      <label for="row-link">Ürünler’deki karşılığı</label>
+      <select id="row-link"></select>
       <div class="two">
         <div>
           <label for="row-cases">Koli</label>

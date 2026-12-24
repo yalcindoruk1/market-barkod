@@ -238,3 +238,8 @@ button:disabled { opacity: .5; }
 
 #toast:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 #toast button { pointer-events: auto; flex-shrink: 0; min-height: 44px; margin: -6px; padding: 6px 14px; color: inherit; background: none; border: 1px solid currentColor; }
+
+.total-line { margin: 8px 0 0; font-weight: 700; font-size: 18px; }
+.total-line:empty { display: none; }
+#receive .label { margin: 14px 0 6px; font-size: 15px; color: var(--muted); }
+.match button { margin-top: 8px; }
