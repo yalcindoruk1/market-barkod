@@ -1,6 +1,7 @@
-import { addCount, addCountRows, getProduct, listCounts, removeCount, removeCountRow, saveCountRow } from './store.js';
+import { addCount, addCountRows, getProduct, listCounts, photoKey, removeCount, removeCountRow, saveCountRow, savePhoto } from './store.js';
 import { formatPrice, formatTime, optionalCount, optionalPrice, priceInput } from './format.js';
 import { parseCount, quantityText, rowValue, totalUnits } from './sayim.js';
+import { shrinkPhoto, thumb } from './photo.js';
 import { shareFile } from './backup.js';
 import { $, button, changed, confirmTap, el, press, saving, showError, toast } from './ui.js';
 
@@ -45,19 +46,7 @@ export async function drawDepo() {
   $('count-note').textContent = missing.length
     ? `${missing.length} satır toplamda yok, çünkü fiyatı ya da koli içi adedi eksik.` : '';
   const shown = onlyMissing ? missing : rows;
-  $('count-rows').replaceChildren(...shown.map((r) => {
-    const li = el('li'), b = button('', () => openRow(r));
-    const value = rowValue(r), units = totalUnits(r);
-    const left = el('span', 'item-name', r.name);
-    left.append(el('span', 'code', quantityText(r) + (r.cases && units != null ? `, toplam ${units} adet` : '')));
-    if (value == null) {
-      const lacks = [units == null && 'koli içi adet', r.priceKurus == null && 'fiyat'].filter(Boolean).join(' ve ');
-      left.append(el('span', 'code error', `Eksik: ${lacks}`));
-    }
-    b.append(left, el('span', 'item-price', value == null ? '' : formatPrice(value)));
-    li.append(b);
-    return li;
-  }));
+  $('count-rows').replaceChildren(...shown.map(rowItem));
   if (!shown.length) $('count-rows').append(el('li', 'hint', rows.length ? 'Eksik satır yok.' : 'Saydıkça burada listelenecek.'));
   drawPreview();
 }
@@ -73,6 +62,83 @@ $('count-filter').querySelectorAll('button').forEach((b) => {
 confirmTap($('count-delete'), async () => {
   if (await saving(null, () => removeCount(openId))) { setOpen(null); drawDepo(); }
 }, 'Bütün sayım silinecek. Tekrar dokun');
+
+/* Satır: kapalıyken özet, dokununca altında ayrıntı */
+let expandedId = null;
+const rowThumb = (r) => thumb(r.barcode ?? photoKey(r.name), r.name, r.barcode ? photoKey(r.name) : undefined);
+const missingParts = (r) =>
+  [totalUnits(r) == null && 'koli içi adet', r.priceKurus == null && 'fiyat'].filter(Boolean).join(' ve ');
+
+function rowItem(r) {
+  const li = el('li', 'count-item');
+  const units = totalUnits(r), value = rowValue(r), lacks = missingParts(r);
+  const head = button('', () => {
+    expandedId = expandedId === r.id ? null : r.id;
+    for (const item of $('count-rows').children) item.toggleOpen?.(item === li && expandedId === r.id);
+  }, 'count-head');
+  const left = el('span', 'item-name', r.name);
+  const amounts = el('span', 'amounts');
+  if (r.cases) amounts.append(el('span', 'amount', quantityText({ cases: r.cases, units: 0 })));
+  if (r.units || !r.cases) amounts.append(el('span', 'amount', `${r.units} adet`));
+  left.append(amounts);
+  if (lacks) left.append(el('span', 'code error', `Eksik: ${lacks}`));
+  const right = el('span', 'item-price', value == null ? '' : formatPrice(value));
+  head.append(rowThumb(r), left, right, el('span', 'chevron'));
+
+  const body = el('div', 'count-body');
+  li.toggleOpen = (open) => {
+    head.setAttribute('aria-expanded', String(open));
+    body.hidden = !open;
+    // Ayrıntı ancak açılınca çizilir; yüzlerce satırda liste hafif kalır.
+    if (open && !body.firstChild) body.append(...rowDetails(r, units, value, lacks));
+  };
+  li.append(head, body);
+  li.toggleOpen(expandedId === r.id);
+  return li;
+}
+
+function rowDetails(r, units, value, lacks) {
+  const photo = rowThumb(r);
+  photo.classList.add('large');
+  const facts = el('dl');
+  const fact = (label, text, className) => {
+    const div = el('div', className);
+    div.append(el('dt', '', label), el('dd', text == null ? 'error' : '', text ?? 'Eksik'));
+    facts.append(div);
+  };
+  if (r.cases) {
+    fact('Koli', String(r.cases).replace('.', ','));
+    fact('Bir kolide', r.caseSize && `${r.caseSize} adet`);
+  }
+  if (r.units || !r.cases) fact(r.cases ? 'Ayrıca tek tek' : 'Adet', `${r.units} adet`);
+  if (r.cases) fact('Toplam adet', units == null ? null : `${units} adet`);
+  fact('Tanesi', r.priceKurus == null ? null : formatPrice(r.priceKurus));
+  fact('Tutar', value == null ? null : formatPrice(value), 'sum');
+  const top = el('div', 'count-detail');
+  top.append(photo, facts);
+
+  const actions = el('div', 'row');
+  actions.append(button('Fotoğraf çek', () => { photoRow = r; $('row-photo').click(); }),
+    button(lacks ? 'Eksikleri yaz' : 'Düzenle', () => openRow(r), 'primary'));
+  const parts = [top];
+  if (r.barcode) {
+    const match = el('p', 'hint');
+    getProduct(r.barcode).then((p) => { if (p) match.textContent = `Kayıtlı ürün: ${p.name}`; }).catch(() => {});
+    parts.push(match);
+  }
+  return [...parts, actions];
+}
+let photoRow = null;
+$('row-photo').onchange = async (e) => {
+  const [file] = e.target.files;
+  e.target.value = '';
+  if (!file || !photoRow) return;
+  const row = photoRow;
+  let photo;
+  try { photo = await shrinkPhoto(file); } catch { return toast('Bu fotoğraf açılamadı. Başka bir tane dene.'); }
+  // Kayıtlı ürüne bağlıysa ürünün fotoğrafı değişir, her ekranda aynı görünür.
+  if (await saving(null, () => savePhoto(row.barcode ?? photoKey(row.name), photo))) changed();
+};
 
 /* Söyleyerek ya da yazarak ekleme */
 const setText = (text) => {

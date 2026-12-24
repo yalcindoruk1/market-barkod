@@ -2,7 +2,7 @@
 // ileride çok kullanıcıya geçerken sadece bu dosya sunucuya bağlanacak.
 //
 // products : { barcode, name, priceKurus, costKurus|null, stock|null, minStock|null, updatedAt }
-// photos   : { barcode, dataUrl }
+// photos   : { barcode, dataUrl }   (barkodsuz sayım satırında anahtar: photoKey(ad))
 // sales    : { id, at, items: [{ barcode|null, name, qty, priceKurus, costKurus|null }], totalKurus,
 //              payment: 'cash'|'card'|'credit', customerId|null, cancelledAt|null }
 // customers: { id, name, phone }
@@ -181,7 +181,17 @@ export const addCountRows = (countId, items) =>
       });
     });
   });
-export const saveCountRow = (row) => tx(['countRows'], 'readwrite', (s) => { s.put(row); });
+// Kayıtlı ürüne bağlı olmayan malın fotoğrafı adına bağlanır; seneye aynı ad söylenince yine gelir.
+export const photoKey = (name) => `ad:${fold(name)}`;
+export const savePhoto = (key, dataUrl) => tx(['photos'], 'readwrite', (s) => { s.put({ barcode: key, dataUrl }); });
+export const saveCountRow = (row) => tx(['countRows', 'photos'], 'readwrite', async (rows, photos) => {
+  const old = await ask(rows.get(row.id));
+  rows.put(row);
+  // Ad düzeltilince fotoğraf da yeni ada geçsin.
+  if (!old || fold(old.name) === fold(row.name)) return;
+  const [from, to] = await Promise.all([ask(photos.get(photoKey(old.name))), ask(photos.get(photoKey(row.name)))]);
+  if (from && !to) photos.put({ ...from, barcode: photoKey(row.name) });
+});
 export const removeCountRow = (id) => tx(['countRows'], 'readwrite', (s) => { s.delete(id); });
 
 /* Yedek */

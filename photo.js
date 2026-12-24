@@ -6,7 +6,8 @@ const thumbs = new IntersectionObserver((entries) => {
   for (const { isIntersecting, target } of entries) {
     if (!isIntersecting) continue;
     thumbs.unobserve(target);
-    getPhoto(target.dataset.barcode).then((photo) => {
+    const { barcode, spare } = target.dataset;
+    getPhoto(barcode).then((photo) => photo ?? (spare ? getPhoto(spare) : null)).then((photo) => {
       if (!photo) return;
       const img = el('img');
       img.src = photo;
@@ -17,11 +18,13 @@ const thumbs = new IntersectionObserver((entries) => {
 }, { rootMargin: '300px' });
 
 // Küçük ürün görseli; fotoğraf yoksa ürünün baş harfi kalır.
-export function thumb(barcode, name) {
+// spare: ilk anahtarda fotoğraf yoksa bakılacak ikinci anahtar.
+export function thumb(barcode, name, spare) {
   const node = el('span', 'thumb', name[0].toLocaleUpperCase('tr'));
   node.setAttribute('aria-hidden', 'true');
   if (barcode) {
     node.dataset.barcode = barcode;
+    if (spare) node.dataset.spare = spare;
     thumbs.observe(node);
   }
   return node;

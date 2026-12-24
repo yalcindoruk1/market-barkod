@@ -57,7 +57,7 @@ button {
 
 ul.rows { list-style: none; margin: 12px 0 0; padding: 0; }
 ul.rows .hint { padding: 16px 0; }
-#list button, #credit-list button, #count-list button, #count-rows button {
+#list button, #credit-list button, #count-list button {
   width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px;
   text-align: left; color: inherit; margin-bottom: 8px; padding: 10px 14px;
 }
@@ -157,7 +157,7 @@ section > header h1 { margin: 0; }
 #cart-foot .total strong { display: block; font-size: 27px; color: var(--text); white-space: nowrap; }
 #cart-foot button { min-height: 54px; }
 
-#list button, #credit-list button, #count-list button, #count-rows button { min-height: 64px; }
+#list button, #credit-list button, #count-list button { min-height: 64px; }
 #list .item-name { flex: 1; font-size: 16px; line-height: 1.3; }
 .thumb {
   width: 44px; height: 44px; flex-shrink: 0; border-radius: 8px; overflow: hidden; display: grid; place-items: center;
@@ -197,3 +197,31 @@ textarea { display: block; resize: vertical; line-height: 1.4; }
 #say-status:empty, #say-rest:empty, #count-note:empty { display: none; }
 #say-status, #say-rest { margin-top: 10px; }
 #count-filter { margin: 12px 0 0; }
+
+.count-item { margin-bottom: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.count-head {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 76px;
+  text-align: left; color: inherit; background: none; border: 0; border-radius: 12px;
+}
+.count-head:focus-visible { outline-offset: -3px; }
+.count-head .thumb, .count-head .thumb img { width: 56px; height: 56px; }
+.count-head .item-name { flex: 1; font-size: 17px; line-height: 1.25; }
+.count-head .item-price { font-size: 17px; }
+.amounts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.amount { padding: 2px 9px; border-radius: 7px; background: var(--track); font-size: 15px; font-weight: 600; white-space: nowrap; }
+.amounts + .code { margin-top: 5px; }
+.chevron { width: 9px; height: 9px; flex-shrink: 0; margin: -4px 3px 0 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+[aria-expanded="true"] .chevron { transform: rotate(-135deg); margin-top: 4px; }
+.count-body { padding: 4px 12px 12px; }
+.count-detail { display: flex; gap: 14px; align-items: flex-start; padding-top: 12px; border-top: 1px solid var(--line); }
+.thumb.large, .thumb.large img { width: 116px; height: 116px; }
+.thumb.large { border-radius: 12px; font-size: 44px; }
+.count-body dl { flex: 1; min-width: 0; margin: 0; }
+.count-body dl div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.count-body dt { color: var(--muted); font-size: 15px; }
+.count-body dd { margin: 0; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.count-body .sum { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.count-body .sum dd { font-size: 20px; }
+.count-body .hint { margin-top: 10px; }
+.count-body .row { margin-top: 12px; }
+.count-body .row button { flex: 1; padding: 8px; }
