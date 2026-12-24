@@ -5,6 +5,7 @@ import { Scanner } from './scanner.js';
 import { openEditor, openReceive } from './editor.js';
 import { addToCart, drawCart, drawCartBar } from './cart.js';
 import { drawCredit } from './credit.js';
+import { drawDepo, stopListening } from './depo.js';
 import { drawReport } from './report.js';
 import './backup.js';
 import { $, button, el, icon, press } from './ui.js';
@@ -180,7 +181,7 @@ $('backup-open').onclick = () => { $('backup-status').textContent = ''; $('backu
 /* Sekmeler */
 const VIEWS = {
   scan: () => { drawCartBar(); return refreshResult(); },
-  cart: drawCart, list: drawList, credit: drawCredit, report: drawReport,
+  cart: drawCart, list: drawList, depo: drawDepo, credit: drawCredit, report: drawReport,
 };
 let view = 'scan';
 function openView(name) {
@@ -188,6 +189,7 @@ function openView(name) {
   document.querySelector('nav [aria-current]').removeAttribute('aria-current');
   document.querySelector(`nav [data-view="${name}"]`).setAttribute('aria-current', 'page');
   for (const v of Object.keys(VIEWS)) $(`view-${v}`).hidden = v !== name;
+  if (name !== 'depo') stopListening();
   scrollTo(0, 0);
   VIEWS[name]();
   syncCamera();

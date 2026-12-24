@@ -7,15 +7,19 @@
 //              payment: 'cash'|'card'|'credit', customerId|null, cancelledAt|null }
 // customers: { id, name, phone }
 // payments : { id, customerId, amountKurus, at }   (veresiye tahsilatı)
+// counts   : { id, name, at }   (depo sayımı)
+// countRows: { id, countId, at, name, barcode|null, cases, units, caseSize|null, costKurus|null }
 // Müşteri borcu saklanmaz; iptal edilmemiş veresiye satışlar - tahsilatlar olarak hesaplanır.
 
-const STORES = ['products', 'photos', 'sales', 'customers', 'payments'];
+import { fold } from './format.js';
+
+const STORES = ['products', 'photos', 'sales', 'customers', 'payments', 'counts', 'countRows'];
 let dbPromise;
 
 function open() {
   dbPromise ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open('market-barkod', 2);
-    // 1. sürümdeki ürünlere dokunma, yalnızca eksik tabloları ekle.
+    const req = indexedDB.open('market-barkod', 3);
+    // Eski sürümlerdeki kayıtlara dokunma, yalnızca eksik tabloları ekle.
     req.onupgradeneeded = () => {
       const db = req.result;
       for (const name of STORES) {
@@ -23,6 +27,7 @@ function open() {
         const keyPath = name === 'products' || name === 'photos' ? 'barcode' : 'id';
         const store = db.createObjectStore(name, { keyPath });
         if (name === 'sales') store.createIndex('at', 'at');
+        if (name === 'countRows') store.createIndex('countId', 'countId');
       }
     };
     req.onsuccess = () => {
@@ -129,6 +134,50 @@ export const customerAccounts = () =>
     for (const a of accounts.values()) a.moves.sort((x, y) => y.at - x.at);
     return [...accounts.values()];
   });
+
+/* Depo sayımı */
+export const listCounts = () => tx(['counts', 'countRows'], 'readonly', async (counts, rows) => {
+  const [cs, rs] = await Promise.all([ask(counts.getAll()), ask(rows.getAll())]);
+  return cs.map((c) => ({ ...c, rows: rs.filter((r) => r.countId === c.id) }));
+});
+export const addCount = async (name) => {
+  const id = crypto.randomUUID();
+  await tx(['counts'], 'readwrite', (s) => { s.add({ id, name, at: Date.now() }); });
+  return id;
+};
+export const removeCount = (id) => tx(['counts', 'countRows'], 'readwrite', async (counts, rows) => {
+  counts.delete(id);
+  for (const key of await ask(rows.index('countId').getAllKeys(id))) rows.delete(key);
+});
+
+// Söylenen adı kayıtlı ürüne bağlar; tek ve belirgin bir eşleşme yoksa boş bırakır.
+function matchProduct(name, products) {
+  const words = fold(name).split(/\s+/);
+  const hits = products.filter((p) => {
+    const have = fold(p.name).split(/\s+/);
+    return words.every((w) => have.includes(w)) && (words.length > 1 || have.length === 1);
+  });
+  return hits.length === 1 ? hits[0] : null;
+}
+// Söylenmeyen fiyat ve koli içi adedi, aynı adlı son sayım satırından ya da kayıtlı üründen gelir.
+export const addCountRows = (countId, items) =>
+  tx(['countRows', 'products'], 'readwrite', async (rows, products) => {
+    const [known, list] = await Promise.all([ask(rows.getAll()), ask(products.getAll())]);
+    known.sort((a, b) => b.at - a.at);
+    const now = Date.now();
+    items.forEach((item, i) => {
+      const same = known.filter((r) => fold(r.name) === fold(item.name));
+      const product = matchProduct(item.name, list);
+      rows.add({
+        id: crypto.randomUUID(), countId, at: now + i, name: item.name, barcode: product?.barcode ?? null,
+        cases: item.cases, units: item.units,
+        caseSize: item.caseSize ?? same.find((r) => r.caseSize)?.caseSize ?? null,
+        costKurus: item.costKurus ?? same.find((r) => r.costKurus)?.costKurus ?? product?.costKurus ?? null,
+      });
+    });
+  });
+export const saveCountRow = (row) => tx(['countRows'], 'readwrite', (s) => { s.put(row); });
+export const removeCountRow = (id) => tx(['countRows'], 'readwrite', (s) => { s.delete(id); });
 
 /* Yedek */
 export const dump = () => tx(STORES, 'readonly', async (...stores) => {

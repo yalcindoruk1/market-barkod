@@ -1,10 +1,8 @@
 import { dump, restore } from './store.js';
 import { $, changed, el } from './ui.js';
 
-$('export').onclick = async () => {
-  const data = await dump();
-  const name = `market-barkod-${new Date().toLocaleDateString('sv')}.json`;
-  const file = new File([JSON.stringify({ version: 2, ...data })], name, { type: 'application/json' });
+// Telefonda paylaşma menüsünü açar, bilgisayarda indirir.
+export async function shareFile(file) {
   if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
     try { await navigator.share({ files: [file] }); return; } catch (err) {
       if (err.name === 'AbortError') return;
@@ -12,9 +10,13 @@ $('export').onclick = async () => {
   }
   const a = el('a');
   a.href = URL.createObjectURL(file);
-  a.download = name;
+  a.download = file.name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+$('export').onclick = async () => {
+  const name = `market-barkod-${new Date().toLocaleDateString('sv')}.json`;
+  await shareFile(new File([JSON.stringify({ version: 3, ...await dump() })], name, { type: 'application/json' }));
 };
 
 const text = (v) => typeof v === 'string' && v.length > 0;
@@ -30,6 +32,10 @@ const VALID = {
   sales: (s) => text(s.id) && int(s.at) && int(s.totalKurus) && ['cash', 'card', 'credit'].includes(s.payment) &&
     Array.isArray(s.items) && s.items.every((i) => maybe(text)(i.barcode) && text(i.name) && price(i.qty) &&
       price(i.priceKurus) && maybe(price)(i.costKurus)),
+  counts: (c) => text(c.id) && text(c.name) && int(c.at),
+  countRows: (r) => text(r.id) && text(r.countId) && int(r.at) && text(r.name) && maybe(text)(r.barcode) &&
+    Number.isFinite(r.cases) && r.cases >= 0 && int(r.units) && r.units >= 0 &&
+    maybe(price)(r.caseSize) && maybe(price)(r.costKurus),
 };
 
 $('import').onclick = () => $('import-file').click();
