@@ -46,19 +46,35 @@ export async function shrinkPhoto(blob, max = 400) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-// Açık ürün veritabanı Open Food Facts. İnternete yalnızca barkod numarası gider.
-export async function findOnline(barcode) {
-  if (!/^(\d{8}|\d{13})$/.test(barcode) || barcode.startsWith('2') || !navigator.onLine) return null;
+// Ücretsiz, herkesin katkı yaptığı ürün veritabanları. İnternete yalnızca barkod numarası gider.
+const SOURCES = [
+  ['Open Food Facts', 'openfoodfacts'],
+  ['Open Beauty Facts', 'openbeautyfacts'], // kozmetik, temizlik
+  ['Open Products Facts', 'openproductsfacts'], // diğer
+];
+async function ask([source, host], barcode) {
   try {
-    const fields = 'product_name,product_name_tr,brands,quantity,image_front_url';
-    const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${barcode}?fields=${fields}`, { signal: AbortSignal.timeout(6000) });
+    const fields = 'product_name,product_name_tr,quantity,image_front_url';
+    const res = await fetch(`https://world.${host}.org/api/v2/product/${barcode}?fields=${fields}`,
+      { signal: AbortSignal.timeout(6000) });
     if (!res.ok) return null;
     const { product } = await res.json();
-    let name = (product?.product_name_tr || product?.product_name || '').trim();
-    if (!name) return null;
-    if (product.quantity && !name.includes(product.quantity)) name += ` ${product.quantity}`;
-    return { name: name.slice(0, 120), photoUrl: product.image_front_url || null };
+    if (!product) return null;
+    let name = (product.product_name_tr || product.product_name || '').trim();
+    if (name && product.quantity && !name.includes(product.quantity)) name += ` ${product.quantity}`;
+    return { source, name: name.slice(0, 120), photoUrl: product.image_front_url || null };
   } catch { return null; }
+}
+// Hepsine aynı anda sorar, adı bilen ilk kaynağı alır. Hiçbiri adı bilmiyorsa yalnız fotoğraf da işe yarar.
+export async function findOnline(barcode) {
+  if (!/^(\d{8}|\d{13})$/.test(barcode) || barcode.startsWith('2') || !navigator.onLine) return null;
+  let photoOnly = null;
+  for (const answer of SOURCES.map((s) => ask(s, barcode))) {
+    const found = await answer;
+    if (found?.name) return found;
+    if (found?.photoUrl) photoOnly ??= found;
+  }
+  return photoOnly;
 }
 
 // Fotoğraf sunucusu bazen yavaş; ad beklemesin diye ayrı ve daha sabırlı iner.

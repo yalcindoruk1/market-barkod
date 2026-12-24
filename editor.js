@@ -35,13 +35,19 @@ export async function openEditor(barcode, product) {
   if (editing !== session) return;
   if (!found) { $('edit-online').textContent = 'İnternette bulunamadı, adını sen yaz.'; return; }
   if (!$('edit-name').value) $('edit-name').value = found.name;
-  const source = 'Open Food Facts’ten geldi. Kontrol et, yanlışsa düzelt.';
-  if (!found.photoUrl) { $('edit-online').textContent = `Ad ${source}`; return; }
-  $('edit-online').textContent = `Ad ${source} Fotoğraf iniyor…`;
+  const report = (photo, note = '') => {
+    const parts = [found.name && 'ad', photo && 'fotoğraf'].filter(Boolean).join(' ve ');
+    $('edit-online').textContent = (parts
+      ? `${parts[0].toLocaleUpperCase('tr')}${parts.slice(1)} ${found.source}’ten geldi. Kontrol et, yanlışsa düzelt.${found.name ? '' : ' Adını sen yaz.'}`
+      : 'İnternette bulunamadı, adını sen yaz.') + note;
+  };
+  if (!found.photoUrl) return report(false);
+  if (found.name) report(false, ' Fotoğraf iniyor…');
+  else $('edit-online').textContent = 'Fotoğraf iniyor…';
   const online = await fetchPhoto(found.photoUrl);
   if (editing !== session) return;
   if (online && !editing.photo) setPhoto(online);
-  $('edit-online').textContent = `${online ? 'Ad ve fotoğraf' : 'Ad'} ${source}`;
+  report(Boolean(online));
 }
 $('editor').addEventListener('close', () => { editing = null; });
 
