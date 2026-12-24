@@ -109,6 +109,7 @@
         <input id="row-photo" type="file" accept="image/*" hidden>
         <div id="count-all">
           <button id="stock-open" class="primary wide">Stoklara aktar</button>
+          <button id="stock-undo" class="wide" hidden>Son aktarmayı geri al</button>
           <button id="count-export" class="wide">Excel’e aktar</button>
           <button id="count-delete" class="danger wide">Sayımı sil</button>
         </div>
@@ -303,8 +304,9 @@
   </dialog>
 
   <dialog id="stock">
-    <h2>Stoklara aktar</h2>
-    <p class="hint">Ürünün stoğu, bu sayımda üç katta saydığın toplamla değişir. Rafta sayılmamış mal varsa o ürünün işaretini kaldır.</p>
+    <h2 id="stock-title"></h2>
+    <p id="stock-help" class="hint"></p>
+    <p id="stock-empty" class="error small"></p>
     <ul id="stock-list" class="rows"></ul>
     <p id="stock-skipped" class="hint"></p>
     <p id="stock-error" class="error" role="alert" hidden></p>

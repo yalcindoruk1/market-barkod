@@ -32,7 +32,8 @@ const VALID = {
   sales: (s) => text(s.id) && int(s.at) && int(s.totalKurus) && ['cash', 'card', 'credit'].includes(s.payment) &&
     Array.isArray(s.items) && s.items.every((i) => maybe(text)(i.barcode) && text(i.name) && price(i.qty) &&
       price(i.priceKurus) && maybe(price)(i.costKurus)),
-  counts: (c) => text(c.id) && text(c.name) && int(c.at),
+  counts: (c) => text(c.id) && text(c.name) && int(c.at) && maybe((t) => int(t.at) && Array.isArray(t.changes) &&
+    t.changes.every((x) => text(x.barcode) && text(x.name) && maybe(int)(x.from) && int(x.to)))(c.transfer),
   countRows: (r) => text(r.id) && text(r.countId) && int(r.at) && text(r.name) && maybe(text)(r.barcode) &&
     maybe((f) => [1, 2, 3].includes(f))(r.floor) && Number.isFinite(r.cases) && r.cases >= 0 && int(r.units) && r.units >= 0 &&
     maybe(price)(r.caseSize) && maybe(price)(r.priceKurus),

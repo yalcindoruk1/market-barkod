@@ -29,11 +29,13 @@ export const press = (group, chosen) =>
 export const changed = () => document.dispatchEvent(new Event('data-changed'));
 
 let toastTimer;
-export function toast(text) {
-  $('toast').textContent = text;
+// undo verilirse yanında Geri al düğmesi çıkar ve yazı daha uzun kalır.
+export function toast(text, undo) {
+  $('toast').replaceChildren(el('span', '', text));
+  if (undo) $('toast').append(button('Geri al', () => { $('toast').hidden = true; undo(); }));
   $('toast').hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2500);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, undo ? 8000 : 2500);
 }
 
 // Geri dönüşü olmayan işler iki dokunuş ister.

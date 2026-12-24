@@ -7,7 +7,8 @@
 //              payment: 'cash'|'card'|'credit', customerId|null, cancelledAt|null }
 // customers: { id, name, phone }
 // payments : { id, customerId, amountKurus, at }   (veresiye tahsilatı)
-// counts   : { id, name, at }   (depo sayımı)
+// counts   : { id, name, at, transfer? }   (depo sayımı)
+//            transfer: { at, changes: [{ barcode, name, from|null, to }] }, geri alınabilen son stok aktarması
 // countRows: { id, countId, at, floor: 1|2|3, name, barcode|null, cases, units, caseSize|null, priceKurus|null }
 // Müşteri borcu saklanmaz; iptal edilmemiş veresiye satışlar - tahsilatlar olarak hesaplanır.
 
@@ -172,17 +173,19 @@ export const addCountRows = (countId, items) =>
   tx(['countRows', 'products'], 'readwrite', async (rows, products) => {
     const [known, list] = await Promise.all([ask(rows.getAll()), ask(products.getAll())]);
     known.sort((a, b) => b.at - a.at);
-    const now = Date.now();
+    const now = Date.now(), ids = [];
     items.forEach((item, i) => {
+      ids.push(crypto.randomUUID());
       const same = known.filter((r) => fold(r.name) === fold(item.name));
       const product = matchProduct(item.name, list);
       rows.add({
-        id: crypto.randomUUID(), countId, at: now + i, floor: item.floor ?? 1, name: item.name, barcode: product?.barcode ?? null,
+        id: ids[i], countId, at: now + i, floor: item.floor ?? 1, name: item.name, barcode: product?.barcode ?? null,
         cases: item.cases, units: item.units,
         caseSize: item.caseSize ?? same.find((r) => r.caseSize)?.caseSize ?? null,
         priceKurus: item.priceKurus ?? product?.priceKurus ?? same.find((r) => r.priceKurus)?.priceKurus ?? null,
       });
     });
+    return ids;
   });
 // Kayıtlı ürüne bağlı olmayan malın fotoğrafı adına bağlanır; seneye aynı ad söylenince yine gelir.
 export const photoKey = (name) => `ad:${fold(name)}`;
@@ -195,31 +198,65 @@ export const saveCountRow = (row) => tx(['countRows', 'photos'], 'readwrite', as
   const [from, to] = await Promise.all([ask(photos.get(photoKey(old.name))), ask(photos.get(photoKey(row.name)))]);
   if (from && !to) photos.put({ ...from, barcode: photoKey(row.name) });
 });
-export const removeCountRow = (id) => tx(['countRows'], 'readwrite', (s) => { s.delete(id); });
+export const removeCountRows = (ids) => tx(['countRows'], 'readwrite', (s) => { for (const id of ids) s.delete(id); });
 
-// Sayımın stoklara etkisi; hiçbir şeyi değiştirmez. Bütün katlar toplanır.
+// Sayımın stoklara etkisi; hiçbir şeyi değiştirmez. Bütün katlar toplanır: 1. kat dükkânın rafları, 2 ve 3 depo.
 // Bir ürünün tek satırı bile eksikse toplamı yanlış olur, o ürün aktarılmaz.
 export async function planStock(countId) {
   const [counts, products] = await Promise.all([listCounts(), allProducts()]);
   const byCode = new Map(products.map((p) => [p.barcode, p]));
   const sums = new Map(), incomplete = new Set(), unmatched = [];
-  for (const r of counts.find((c) => c.id === countId)?.rows ?? []) {
+  const rows = counts.find((c) => c.id === countId)?.rows ?? [];
+  for (const r of rows) {
     const product = byCode.get(r.barcode) ?? matchProduct(r.name, products);
     if (!product) { unmatched.push(r.name); continue; }
     const units = totalUnits(r);
     if (units == null) incomplete.add(product);
-    sums.set(product, (sums.get(product) ?? 0) + (units ?? 0));
+    const floors = sums.get(product) ?? [0, 0, 0];
+    floors[r.floor - 1] += units ?? 0;
+    sums.set(product, floors);
   }
   const changes = [...sums].filter(([p]) => !incomplete.has(p))
-    .map(([p, to]) => ({ barcode: p.barcode, name: p.name, from: p.stock ?? null, to }))
+    .map(([p, floors]) => ({
+      barcode: p.barcode, name: p.name, from: p.stock ?? null, to: floors.reduce((a, b) => a + b), floors,
+    }))
     .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
-  return { changes, incomplete: [...incomplete].map((p) => p.name), unmatched };
+  const emptyFloors = [1, 2, 3].filter((f) => !rows.some((r) => r.floor === f));
+  return { changes, incomplete: [...incomplete].map((p) => p.name), unmatched, emptyFloors };
 }
-export const applyStock = (changes) => tx(['products'], 'readwrite', async (s) => {
-  for (const { barcode, to } of changes) {
-    const p = await ask(s.get(barcode));
-    if (p) s.put({ ...p, stock: to, updatedAt: Date.now() });
+// Yalnız en son aktarma geri alınabilir; eskisinin üstüne yazıldığı için öncekiler unutulur.
+export const applyStock = (countId, changes) => tx(['products', 'counts'], 'readwrite', async (products, counts) => {
+  const done = [];
+  for (const { barcode, name, to } of changes) {
+    const p = await ask(products.get(barcode));
+    if (!p) continue;
+    done.push({ barcode, name, from: p.stock ?? null, to });
+    products.put({ ...p, stock: to, updatedAt: Date.now() });
   }
+  for (const { transfer, ...c } of await ask(counts.getAll())) {
+    if (c.id === countId) counts.put({ ...c, transfer: { at: Date.now(), changes: done } });
+    else if (transfer) counts.put(c);
+  }
+});
+// Aktarmadan sonra satılan ya da gelen mal korunur: eski sayı değil, aktarmanın farkı geri alınır.
+const undone = (stock, { from, to }) => (from == null || stock == null ? from : stock - to + from);
+export async function planUndo(countId) {
+  const [counts, products] = await Promise.all([listCounts(), allProducts()]);
+  const byCode = new Map(products.map((p) => [p.barcode, p]));
+  return (counts.find((c) => c.id === countId)?.transfer?.changes ?? []).filter((c) => byCode.has(c.barcode)).map((c) => {
+    const { name, stock } = byCode.get(c.barcode);
+    return { barcode: c.barcode, name, from: stock ?? null, to: undone(stock, c) };
+  });
+}
+export const undoStock = (countId, barcodes) => tx(['products', 'counts'], 'readwrite', async (products, counts) => {
+  const { transfer, ...count } = await ask(counts.get(countId));
+  const chosen = new Set(barcodes);
+  for (const c of transfer?.changes ?? []) {
+    const p = chosen.has(c.barcode) && await ask(products.get(c.barcode));
+    if (p) products.put({ ...p, stock: undone(p.stock, c), updatedAt: Date.now() });
+  }
+  const left = (transfer?.changes ?? []).filter((c) => !chosen.has(c.barcode));
+  counts.put(left.length ? { ...count, transfer: { ...transfer, changes: left } } : count);
 });
 
 /* Yedek */
@@ -228,6 +265,9 @@ export const dump = () => tx(STORES, 'readonly', async (...stores) => {
   return Object.fromEntries(STORES.map((name, i) => [name, lists[i]]));
 });
 export const restore = (data) => tx(STORES, 'readwrite', async (...stores) => {
+  // Stoklar yedekten geleceği için eldeki aktarma artık geri alınamaz.
+  const counts = stores[STORES.indexOf('counts')];
+  if (data.products) for (const { transfer, ...c } of await ask(counts.getAll())) if (transfer) counts.put(c);
   for (const [i, name] of STORES.entries()) {
     for (const row of data[name] ?? []) {
       // Eski yedekte olmayan alanlar (stok, alış fiyatı) silinmesin.
