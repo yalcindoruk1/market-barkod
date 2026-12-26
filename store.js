@@ -176,9 +176,16 @@ const nextName = (day, list) => {
   const used = list.map((c) => c.name).filter((n) => n.startsWith(`${day}, `)).map((n) => parseInt(n.slice(day.length + 2), 10) || 0);
   return `${day}, ${Math.max(0, ...used) + 1}. sayım`;
 };
-export const startCount = (day) => tx(['counts'], 'readwrite', async (s) => {
+// Günün son sayımı boş kaldıysa yenisi açılmaz, o kullanılır; yoksa her vazgeçişte boş sayım birikir.
+export const startCount = (day) => tx(['countRows', 'counts'], 'readwrite', async (rows, s) => {
+  const list = await ask(s.getAll()), at = Date.now();
+  const last = list.reduce((a, b) => (a && a.at > b.at ? a : b), null);
+  if (last?.name.startsWith(`${day}, `) && !(await ask(rows.getAll())).some((r) => r.countId === last.id)) {
+    s.put({ ...last, at });
+    return last.id;
+  }
   const id = crypto.randomUUID();
-  s.add({ id, name: nextName(day, await ask(s.getAll())), at: Date.now() });
+  s.add({ id, name: nextName(day, list), at });
   return id;
 });
 export const removeCount = (id) => tx(['counts', 'countRows'], 'readwrite', async (counts, rows) => {

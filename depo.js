@@ -79,11 +79,15 @@ export async function drawDepo() {
   if (!shown.length) $('count-rows').append(el('li', 'hint', rows.length ? 'Eksik satır yok.' : floor ? `${floor}. katta saydıkların burada listelenecek.` : 'Henüz satır yok.'));
   drawPreview();
 }
-$('count-start').onclick = async () => {
+async function startNew() {
   const day = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
   navigator.storage?.persist?.().catch(() => {});
-  if (await saving(null, async () => setOpen(await startCount(day)))) drawDepo();
-};
+  if (await saving(null, async () => setOpen(await startCount(day)))) {
+    drawDepo();
+    scrollTo(0, 0);
+  }
+}
+$('count-start').onclick = startNew;
 $('count-back').onclick = () => { setOpen(null); drawDepo(); };
 function setFloor(f) {
   floor = f;
@@ -113,10 +117,8 @@ $('home-tabs').querySelectorAll('button').forEach((b) => {
   };
 });
 $('home-search').oninput = drawDepo;
-$('home-add').onclick = async () => {
-  const [last] = (await listCounts()).sort(newestFirst);
-  if (last) openCount(last.id); else $('count-start').click();
-};
+// Eski sayıma yazmaz, yeni sayım açar. Eskisine eklemek isteyen onu Sayımlar'dan açar.
+$('home-add').onclick = startNew;
 export function depoHome() { setOpen(null); }
 $('count-filter').querySelectorAll('button').forEach((b) => {
   b.onclick = () => { onlyMissing = Boolean(b.dataset.missing); press('count-filter', b); drawDepo(); };

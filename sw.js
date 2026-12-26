@@ -1,6 +1,6 @@
 // Uygulama internetsiz de açılsın diye dosyaları telefonda saklar.
 // Herhangi bir dosya değişince VERSION'ı artır, yoksa telefonlar eski sürümde kalır.
-const VERSION = 'barkod-v21';
+const VERSION = 'barkod-v22';
 const FILES = [
   './', 'style.css', 'app.js', 'store.js', 'ui.js', 'photo.js', 'editor.js', 'cart.js', 'credit.js', 'depo.js', 'sayim.js', 'esles.js', 'katlar.js', 'ses.js', 'ayarlar.js', 'report.js', 'backup.js', 'format.js', 'scanner.js', 'manifest.webmanifest',
   'vendor/zxing-reader.js', 'vendor/zxing_reader.wasm',
