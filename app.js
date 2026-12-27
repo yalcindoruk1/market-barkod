@@ -1,5 +1,5 @@
 import { allProducts, getPhoto, getProduct, syncDepo } from './store.js';
-import { fold, formatPrice, isLow, normalizeBarcode, stockText } from './format.js';
+import { fold, formatPrice, isLow, marketUrl, normalizeBarcode, stockText } from './format.js';
 import { thumb } from './photo.js';
 import { Scanner } from './scanner.js';
 import { openEditor, openReceive } from './editor.js';
@@ -91,7 +91,11 @@ function showResult(barcode, product, photo) {
   actions.append(action('cart', 'Sepete ekle', () => addToCart(product)),
     action('in', 'Mal geldi', () => openReceive(product)),
     action('edit', 'Düzenle', () => openEditor(barcode, product)));
-  card.append(top, el('p', 'price', formatPrice(product.priceKurus)), actions);
+  const market = el('a', 'market-link', 'Diğer marketlerde kaç lira?');
+  market.href = marketUrl(product.name);
+  market.target = '_blank';
+  market.rel = 'noopener noreferrer';
+  card.append(top, el('p', 'price', formatPrice(product.priceKurus)), actions, market);
   if (product.costKurus != null) {
     // Müşteri görmesin diye alış fiyatı ancak dokununca açılır.
     const more = el('details');

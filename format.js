@@ -47,3 +47,10 @@ export function formatSpan(from, to) {
 export const formatTime = (at) =>
   new Date(at).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const fold = (s) => s.toLocaleLowerCase('tr');
+
+// Market Fiyatı (TÜBİTAK) sayfasında bu ürünün araması. Yalnız bağlantı verilir: kullanım koşulları
+// fiyatların kopyalanmasını yasaklıyor. Site barkodla değil adla buluyor, ölçüyü "1.5 Lt" diye yazıyor.
+export function marketUrl(name) {
+  const q = name.trim().replace(/(\d+)(?:[.,](\d+))?\s*(?:litre|lt|l)(?![\p{L}\d])/giu, (_, a, b) => `${a}${b ? `.${b}` : ''} Lt`);
+  return `https://marketfiyati.org.tr/ara?q=${encodeURIComponent(q)}`;
+}

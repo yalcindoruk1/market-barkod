@@ -1,5 +1,5 @@
 import { getPhoto, receiveStock, removeCountRows, removeProduct, saveProduct } from './store.js';
-import { optionalCount, optionalPrice, parsePrice, priceInput } from './format.js';
+import { marketUrl, optionalCount, optionalPrice, parsePrice, priceInput } from './format.js';
 import { fetchPhoto, findOnline, shrinkPhoto } from './photo.js';
 import { quantityText, totalUnits } from './sayim.js';
 import { $, changed, confirmTap, markNew, press, saving, showError, toast } from './ui.js';
@@ -52,6 +52,12 @@ export async function openEditor(barcode, product) {
   report(Boolean(online));
 }
 $('editor').addEventListener('close', () => { editing = null; });
+// Ad internetten de gelebilir, o yüzden adres dokunulduğu anda kurulur.
+$('edit-market').onclick = (e) => {
+  const name = $('edit-name').value.trim();
+  if (name) $('edit-market').href = marketUrl(name);
+  else { e.preventDefault(); showError('edit-error', 'Önce ürünün adını yaz.'); $('edit-name').focus(); }
+};
 
 $('photo-pick').onclick = () => $('photo-file').click();
 $('photo-clear').onclick = () => setPhoto(null);

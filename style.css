@@ -342,3 +342,10 @@ nav #home:active { transform: scale(.93); }
 #count-name { margin-bottom: 2px; }
 #count-time { margin-bottom: 12px; }
 #count-list .code { display: block; }
+
+/* Başka siteye giden bağlantı, düğme gibi görünür */
+.market-link {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-top: 8px; padding: 0 16px;
+  font-weight: 600; color: var(--text); text-decoration: none; border: 1px solid var(--line); border-radius: 10px;
+}
+.market-link::after { content: "↗" / ""; }
