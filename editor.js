@@ -25,7 +25,7 @@ export async function openEditor(barcode, product) {
   $('edit-stock').value = product?.stock ?? '';
   $('edit-size').value = product?.caseSize ?? '';
   $('edit-min').value = product?.minStock ?? '';
-  $('edit-delete').hidden = $('edit-refetch').hidden = !product;
+  $('edit-delete').hidden = !product;
   $('edit-online').textContent = '';
   const old = product?.oldPrices ?? [];
   $('edit-old-price').hidden = !product;
@@ -77,17 +77,6 @@ $('edit-stock').oninput = drawPlace;
 $('edit-floor').querySelectorAll('button').forEach((b) => {
   b.onclick = () => { placeFloor = Number(b.dataset.floor); drawPlace(); };
 });
-// Kayıtlı ürünün adını değiştirir ama kaydetmez; beğenmeyen Vazgeç'e basar.
-$('edit-refetch').onclick = async () => {
-  const session = editing, note = $('edit-online');
-  note.textContent = 'Ürün adı internette aranıyor…';
-  const found = await findOnline(session.barcode);
-  if (editing !== session) return;
-  if (!found?.name) { note.textContent = 'İnternette bulunamadı.'; return; }
-  const same = $('edit-name').value.trim() === found.name;
-  $('edit-name').value = found.name;
-  note.textContent = same ? 'Ad zaten internettekiyle aynı.' : `Yeni ad ${found.source}’ten geldi. Doğruysa Kaydet’e bas.`;
-};
 // Ad internetten de gelebilir, o yüzden adres dokunulduğu anda kurulur.
 $('edit-market').onclick = (e) => {
   const name = $('edit-name').value.trim();
