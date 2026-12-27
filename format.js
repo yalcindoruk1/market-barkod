@@ -44,6 +44,7 @@ export function formatSpan(from, to) {
   if (new Date(from).toDateString() !== new Date(to).toDateString()) return `${start} – ${formatTime(to)}`;
   return clock(to) === start ? start : `${start} – ${clock(to)}`;
 }
+export const formatDay = (at) => new Date(at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
 export const formatTime = (at) =>
   new Date(at).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const fold = (s) => s.toLocaleLowerCase('tr');

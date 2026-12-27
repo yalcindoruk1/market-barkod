@@ -1,4 +1,4 @@
-import { addCountRows, allProducts, applyStock, listCounts, photoKey, planStock, planUndo, removeCount, removeCountRows, saveCountRow, savePhoto, startCount, undoStock } from './store.js';
+import { addCountRows, allProducts, applyStock, listCounts, photoKey, planStock, planUndo, removeCount, removeCountRows, restoreCount, saveCountRow, savePhoto, startCount, undoStock } from './store.js';
 import { formatPrice, formatSpan, formatTime, optionalCount, optionalPrice, priceInput } from './format.js';
 import { parseCount, quantityText, rowValue, totalUnits } from './sayim.js';
 import { learnLinks, matchProduct, nameKey, suggest, wordList } from './esles.js';
@@ -11,6 +11,7 @@ const OPEN_KEY = 'barkod-sayim', DRAFT_KEY = 'barkod-sayim-metin';
 // Yenileyince açık sayım açık kalır; uygulama kapanıp açılınca Depo girişten başlar.
 let openId = sessionStorage.getItem(OPEN_KEY);
 let onlyMissing = false;
+let openReceived = 0; // açık sayımdaki "Mal geldi" satırları; silmeden önce söylenir
 // Açık kat: 1, 2, 3 ya da bütün depo için 0. Eklenen satır açık kata yazılır.
 const FLOOR_KEY = 'barkod-kat';
 let floor = Number(localStorage.getItem(FLOOR_KEY) ?? 1);
@@ -67,6 +68,8 @@ export async function drawDepo() {
   $('stock-undo').hidden = !count.transfer;
   $('count-scope').textContent = floor ? `${floor}. kat (satış)` : 'Toplam (satış)';
   const missing = rows.filter((r) => rowValue(r) == null);
+  openReceived = count.rows.filter((r) => r.received).length;
+  $('stock-open').hidden = Boolean(count.manual); // sayım değil, yalnız fark; stok buna eşitlenmez
   $('count-name').textContent = count.name;
   $('count-time').textContent = `Saat ${countSpan(count)}`;
   $('count-value').textContent = formatPrice(sumValue(rows));
@@ -124,8 +127,16 @@ $('count-filter').querySelectorAll('button').forEach((b) => {
   b.onclick = () => { onlyMissing = Boolean(b.dataset.missing); press('count-filter', b); drawDepo(); };
 });
 confirmTap($('count-delete'), async () => {
-  if (await saving(null, () => removeCount(openId))) { setOpen(null); toast('Sayım silindi, stoklar değişmedi'); drawDepo(); }
-}, 'Bütün sayım silinecek. Tekrar dokun');
+  let gone;
+  if (!await saving(null, async () => { gone = await removeCount(openId); })) return;
+  setOpen(null);
+  toast(gone.changed ? `Sayım silindi, ${gone.changed} ürünün stoğu düştü` : 'Sayım silindi',
+    async () => { if (await saving(null, () => restoreCount(gone))) changed(); });
+  changed();
+}, () => {
+  const n = openReceived;
+  return `Bu sayımdaki mal stoktan da düşecek${n ? ` (${n} “Mal geldi” dahil)` : ''}. Tekrar dokun`;
+});
 
 /* Satır: kapalıyken özet, dokununca altında ayrıntı */
 let expandedId = null;

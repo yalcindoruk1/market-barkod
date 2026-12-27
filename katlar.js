@@ -17,10 +17,14 @@ const photoOf = (g) => thumb(g.barcode ?? photoKey(g.name), g.name, g.barcode ? 
 // openCount(id, kat): satırın geldiği sayımı açar.
 export function drawFloors(counts, products, floor, openCount) {
   press('home-floors', $('home-floors').querySelector(`[data-floor="${floor}"]`));
-  const names = new Map(products.map((p) => [p.barcode, p.name]));
+  const names = new Map(products.map((p) => [p.barcode, p.name])), prices = new Map(products.map((p) => [p.barcode, p.priceKurus]));
   const countName = new Map(counts.map((c) => [c.id, c.name]));
-  const rows = counts.flatMap((c) => c.rows).filter((r) => !r.old && (!floor || r.floor === floor));
-  const groups = groupByProduct(rows, names).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  // Tutar ürünün bugünkü fiyatından; sayım kaydı ise o günkü fiyatı saklar.
+  const rows = counts.flatMap((c) => c.rows).filter((r) => !r.old && (!floor || r.floor === floor))
+    .map((r) => ({ ...r, priceKurus: prices.get(r.barcode) ?? r.priceKurus }));
+
+  // Hepsi elden çıkmış mal listede durmaz.
+  const groups = groupByProduct(rows, names).filter((g) => g.total == null || g.total > 0).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   $('home-scope').textContent = floor ? `${floor}. kat (satış)` : 'Üç kat (satış)';
   $('home-value').textContent = formatPrice(groups.reduce((sum, g) => sum + g.value, 0));
   $('home-kinds').textContent = groups.length;
@@ -92,8 +96,8 @@ function details(g, floor, countName, openCount) {
     // Aynı mal iki ayrı günde baştan sayıldıysa toplam iki katı görünür; hangisi olduğunu ancak sayan bilir.
     parts.push(el('p', 'hint', 'Bu ürün birden çok sayımda var, hepsi toplandı. Aynı malı baştan saydıysan eskisini düş:'),
       button('Sadece son sayım geçerli olsun', async () => {
-        const ids = g.older.map((r) => r.id);
-        if (!await saving(null, () => supersedeRows(ids))) return;
+        const ids = g.older.map((r) => r.id), last = g.rows.find((r) => !r.received && !r.manual).countId;
+        if (!await saving(null, () => supersedeRows(ids, last))) return;
         toast(`${g.name}: son sayım geçerli`, async () => { if (await saving(null, () => reviveRows(ids))) changed(); });
         changed();
       }, 'wide'));

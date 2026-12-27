@@ -139,9 +139,9 @@ export const quantityText = (r) =>
   [r.cases && `${String(r.cases).replace('.', ',')} koli`, (r.units || !r.cases) && `${r.units} adet`].filter(Boolean).join(' + ');
 
 // Ürün birden çok sayımda sayıldıysa, son sayımından önceki satırları (yeniden sayım olabilir).
-// Gelen mal sayım değildir: son sayımdan sonra geldiyse kalır, önce geldiyse zaten sayılmıştır.
+// Gelen mal ve elle yazılan stok sayım değildir: son sayımdan sonra geldiyse kalır, önce geldiyse zaten sayılmıştır.
 function olderRows(rows) { // yeniden eskiye sıralı
-  const counted = rows.filter((r) => !r.received);
+  const counted = rows.filter((r) => !r.received && !r.manual);
   const last = counted[0]?.countId, since = Math.min(...counted.filter((r) => r.countId === last).map((r) => r.at));
   if (!counted.some((r) => r.countId !== last)) return [];
   return rows.filter((r) => r.at < since);
@@ -155,10 +155,15 @@ export function groupByProduct(rows, names) {
     groups.get(key).rows.push(r);
   }
   return [...groups.values()].map((g) => {
-    const units = g.rows.map(totalUnits), values = g.rows.map(rowValue), add = (a, b) => a + b;
-    return { ...g,
-      cases: g.rows.reduce((sum, r) => sum + r.cases, 0), units: g.rows.reduce((sum, r) => sum + r.units, 0),
-      total: units.includes(null) ? null : units.reduce(add, 0),
+    const list = g.rows.map(totalUnits), values = g.rows.map(rowValue), add = (a, b) => a + b;
+    const total = list.includes(null) ? null : list.reduce(add, 0);
+    let cases = g.rows.reduce((sum, r) => sum + r.cases, 0), units = g.rows.reduce((sum, r) => sum + r.units, 0);
+    if (units < 0 && total != null) { // "4 koli - 8 adet" yerine "3 koli + 4 adet"
+      const sizes = new Set(g.rows.filter((r) => r.cases).map((r) => r.caseSize)), size = sizes.size === 1 ? [...sizes][0] : 0;
+      cases = size && total > 0 ? Math.floor(total / size) : 0;
+      units = total - cases * size;
+    }
+    return { ...g, cases, units, total,
       value: values.reduce((sum, v) => sum + (v ?? 0), 0), lacks: values.includes(null),
       older: olderRows(g.rows) };
   });

@@ -1,5 +1,5 @@
-import { getPhoto, receiveStock, removeCountRows, removeProduct, saveProduct } from './store.js';
-import { marketQuery, marketUrl, optionalCount, optionalPrice, parsePrice, priceInput } from './format.js';
+import { floorStock, getPhoto, receiveStock, removeCountRows, removeProduct, saveProduct } from './store.js';
+import { formatDay, formatPrice, marketQuery, marketUrl, optionalCount, optionalPrice, parsePrice, priceInput } from './format.js';
 import { fetchPhoto, findOnline, shrinkPhoto } from './photo.js';
 import { quantityText, totalUnits } from './sayim.js';
 import { $, changed, confirmTap, markNew, press, saving, showError, toast } from './ui.js';
@@ -15,8 +15,8 @@ function setPhoto(photo) {
 }
 
 export async function openEditor(barcode, product) {
-  const photo = product ? await getPhoto(barcode) : null;
-  const session = editing = { barcode, photo, isNew: !product };
+  const [photo, floors] = product ? await Promise.all([getPhoto(barcode), floorStock(barcode)]) : [null, [0, 0, 0]];
+  const session = editing = { barcode, photo, isNew: !product, floors, stock: product?.stock ?? null };
   $('edit-title').textContent = product ? 'Ürünü düzenle' : 'Yeni ürün';
   $('edit-code').textContent = barcode;
   $('edit-name').value = product?.name ?? '';
@@ -27,6 +27,13 @@ export async function openEditor(barcode, product) {
   $('edit-min').value = product?.minStock ?? '';
   $('edit-delete').hidden = $('edit-refetch').hidden = !product;
   $('edit-online').textContent = '';
+  const old = product?.oldPrices ?? [];
+  $('edit-old-price').hidden = !product;
+  $('edit-old-price').textContent = old.length
+    ? `Önceki fiyat: ${old.slice(0, 3).map((o) => `${formatPrice(o.priceKurus)} (${formatDay(o.until)} gününe kadar)`).join(', ')}`
+    : 'Kayıtlı eski fiyatı yok.';
+  placeFloor ||= 1; // "Bilmiyorum" yalnız o ürün içindi
+  drawPlace();
   setPhoto(photo);
   showError('edit-error');
   $('editor').showModal();
@@ -52,6 +59,24 @@ export async function openEditor(barcode, product) {
   report(Boolean(online));
 }
 $('editor').addEventListener('close', () => { editing = null; });
+
+/* Elle yazılan stok katlardaki toplamdan farklıysa farkın yeri sorulur. */
+let placeFloor = 1;
+function drawPlace() {
+  const stock = optionalCount($('edit-stock').value), { floors } = editing;
+  const sum = floors?.reduce((a, b) => a + b), diff = stock - sum;
+  const asks = Boolean(floors) && stock != null && stock >= 0 && stock !== editing.stock && diff !== 0;
+  $('edit-place').hidden = !asks;
+  if (!asks) return;
+  $('edit-place-text').textContent = sum <= 0 ? `Bu ${stock} adet hangi katta?`
+    : diff > 0 ? `Katlarda ${sum} adet yazıyor. Fazla olan ${diff} adet hangi katta?`
+      : `Katlarda ${sum} adet yazıyor. Eksik olan ${-diff} adet hangi kattan düşsün?`;
+  press('edit-floor', $('edit-floor').querySelector(`[data-floor="${placeFloor}"]`));
+}
+$('edit-stock').oninput = drawPlace;
+$('edit-floor').querySelectorAll('button').forEach((b) => {
+  b.onclick = () => { placeFloor = Number(b.dataset.floor); drawPlace(); };
+});
 // Kayıtlı ürünün adını değiştirir ama kaydetmez; beğenmeyen Vazgeç'e basar.
 $('edit-refetch').onclick = async () => {
   const session = editing, note = $('edit-online');
@@ -100,7 +125,9 @@ $('edit-form').onsubmit = async (e) => {
   if (caseSize === undefined || (caseSize !== null && caseSize < 1)) return showError('edit-error', 'Koli içi adedi 12 gibi yaz ya da boş bırak.');
   navigator.storage?.persist?.().catch(() => {});
   const { barcode, photo, isNew } = editing;
-  if (await saving('edit-error', () => saveProduct({ barcode, name, priceKurus, costKurus, stock, minStock, caseSize }, photo))) {
+  drawPlace();
+  const floor = $('edit-place').hidden ? null : placeFloor || null;
+  if (await saving('edit-error', () => saveProduct({ barcode, name, priceKurus, costKurus, stock, minStock, caseSize }, photo, floor))) {
     $('editor').close();
     if (isNew) markNew([`p:${barcode}`]);
     changed();

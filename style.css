@@ -246,7 +246,7 @@ button:disabled { opacity: .5; }
 
 .total-line { margin: 8px 0 0; font-weight: 700; font-size: 18px; }
 .total-line:empty { display: none; }
-#receive .label { margin: 14px 0 6px; font-size: 15px; color: var(--muted); }
+:is(#receive, #edit-place) .label { margin: 14px 0 6px; font-size: 15px; color: var(--muted); }
 .match button { margin-top: 8px; }
 
 #say-pick-title:empty { display: none; }
@@ -351,3 +351,5 @@ nav #home:active { transform: scale(.93); }
 .market-link::after { content: "↗" / ""; }
 #edit-name + .wide { margin-top: 8px; min-height: 44px; }
 .market-more { display: block; padding: 12px 0 0; text-align: center; font-size: 15px; color: var(--muted); }
+#edit-old-price { margin: 6px 0 0; }
+#edit-floor button { padding: 6px 2px; font-size: 15px; }

@@ -66,7 +66,7 @@ export function confirmTap(b, action, question = 'Emin misin? Tekrar dokun') {
   b.onclick = () => {
     if (armed) { armed = false; b.textContent = label; action(); return; }
     armed = true;
-    b.textContent = question;
+    b.textContent = typeof question === 'function' ? question() : question;
     setTimeout(() => { if (armed) { armed = false; b.textContent = label; } }, 4000);
   };
 }

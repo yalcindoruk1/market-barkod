@@ -1,7 +1,8 @@
 // Veri deposu. Uygulamanın geri kalanı veriye yalnızca buradaki fonksiyonlarla erişir;
 // ileride çok kullanıcıya geçerken sadece bu dosya sunucuya bağlanacak.
 //
-// products : { barcode, name, priceKurus, costKurus|null, stock|null, minStock|null, caseSize|null, updatedAt }
+// products : { barcode, name, priceKurus, costKurus|null, stock|null, minStock|null, caseSize|null, updatedAt,
+//              oldPrices?: [{ priceKurus, until }] }   (satış fiyatı değiştikçe eskisi başa eklenir)
 // photos   : { barcode, dataUrl }   (barkodsuz sayım satırında anahtar: photoKey(ad))
 // sales    : { id, at, items: [{ barcode|null, name, qty, priceKurus, costKurus|null }], totalKurus,
 //              payment: 'cash'|'card'|'credit', customerId|null, cancelledAt|null }
@@ -10,10 +11,12 @@
 // counts   : { id, name, at, transfer? }   (depo sayımı)
 //            transfer: { at, changes: [{ barcode, name, from|null, to, replaced: [{ id, applied }] }] }, geri alınabilen son stok aktarması
 // countRows: { id, countId, at, floor: 1|2|3, name, barcode|null, cases, units, caseSize|null, priceKurus|null,
-//              applied: { barcode, units }|null, noMatch?, received?, old? }
+//              applied: { barcode, units }|null, noMatch?, received?, old?, oldBy?, manual? }
 // Depo ve Ürünler tek stoktur: her satırın adedi bağlı ürünün stoğuna eklenir. applied, satırın stoğa ne
 // kattığını tutar; satır değişince ya da silinince yalnız farkı işlenir (bkz. sync).
 // old: sonradan yeniden sayıldığı için geçersiz; sayım kaydında durur ama stoğa ve kat toplamına girmez.
+// oldBy: onu geçersiz kılan sayım; o sayım silinirse satır yeniden geçerli olur.
+// manual: Ürünler'de elle yazılan stokla katların farkı, "Elle yazılan stok" kaydında (counts.manual) durur; adedi eksi olabilir.
 // Müşteri borcu saklanmaz; iptal edilmemiş veresiye satışlar - tahsilatlar olarak hesaplanır.
 
 import { fold } from './format.js';
@@ -78,12 +81,51 @@ export const getPhoto = (barcode) =>
   tx(['photos'], 'readonly', async (s) => (await ask(s.get(barcode)))?.dataUrl ?? null);
 
 const LINKED = ['products', 'countRows', 'counts'];
-export const saveProduct = (product, photo) => tx([...LINKED, 'photos'], 'readwrite', async (products, rows, counts, photos) => {
-  products.put({ ...product, updatedAt: Date.now() });
+// stockFloor: elle yazılan stokla katların farkı bu kata yazılır, böylece ikisi aynı sayıyı gösterir.
+export const saveProduct = (product, photo, stockFloor = null) => tx([...LINKED, 'photos'], 'readwrite', async (products, rows, counts, photos) => {
+  const was = await ask(products.get(product.barcode)), now = Date.now();
+  let oldPrices = was?.oldPrices ?? product.oldPrices ?? [];
+  if (was && was.priceKurus !== product.priceKurus) oldPrices = [{ priceKurus: was.priceKurus, until: now }, ...oldPrices].slice(0, 10);
+  products.put({ ...product, ...(oldPrices.length && { oldPrices }), updatedAt: now });
   if (photo) photos.put({ barcode: product.barcode, dataUrl: photo });
   else photos.delete(product.barcode);
   await sync(products, rows, counts); // yeni ürün, depoda önceden sayılmış satırlara karşılık gelebilir
+  if (stockFloor) await placeStock(product, stockFloor, products, rows, counts);
 });
+const linkedRows = (rows, barcode) => rows.filter((r) => r.barcode === barcode && !r.old);
+const sumFloors = (rows) => {
+  const floors = [0, 0, 0];
+  for (const r of rows) {
+    const n = totalUnits(r);
+    if (n == null) return null; // koli içi adedi eksik satır var, toplam bilinmiyor
+    floors[(r.floor ?? 1) - 1] += n;
+  }
+  return floors;
+};
+export const floorStock = (barcode) =>
+  tx(['countRows'], 'readonly', async (rows) => sumFloors(linkedRows(await ask(rows.getAll()), barcode)));
+async function placeStock({ barcode, name, stock, priceKurus }, floor, products, rows, counts) {
+  const floors = sumFloors(linkedRows(await ask(rows.getAll()), barcode));
+  if (!floors || stock == null || stock < 0) return;
+  let diff = stock - floors.reduce((a, b) => a + b);
+  const parts = [];
+  if (diff > 0) parts.push([floor, diff]);
+  // Seçilen katta yeterince yoksa kalanı öbür katlardan düşer.
+  for (const f of [floor, ...[1, 2, 3].filter((x) => x !== floor)]) {
+    const take = Math.min(-diff, floors[f - 1]);
+    if (diff < 0 && take > 0) { parts.push([f, -take]); diff += take; }
+  }
+  if (parts.length) {
+    let count = (await ask(counts.getAll())).find((c) => c.manual);
+    if (!count) counts.add(count = { id: crypto.randomUUID(), name: 'Elle yazılan stok', at: Date.now(), manual: true });
+    // applied dolu yazılır: stok zaten elle yazılan sayıdır, satır onu bir daha değiştirmesin.
+    for (const [f, units] of parts) {
+      rows.add({ id: crypto.randomUUID(), countId: count.id, at: Date.now(), floor: f, name, barcode, cases: 0, units,
+        caseSize: null, priceKurus, applied: { barcode, units }, manual: true });
+    }
+  }
+  products.put({ ...await ask(products.get(barcode)), stock });
+}
 export const removeProduct = (barcode) => tx([...LINKED, 'photos'], 'readwrite', async (products, rows, counts, photos) => {
   products.delete(barcode);
   photos.delete(barcode);
@@ -95,7 +137,7 @@ export const receiveStock = (barcode, { cases, units, caseSize, floor, costKurus
     const p = await ask(products.get(barcode));
     if (!p) throw new Error('Ürün yok');
     products.put({ ...p, caseSize: caseSize ?? p.caseSize ?? null, costKurus: costKurus ?? p.costKurus ?? null, updatedAt: Date.now() });
-    let [count] = (await ask(counts.getAll())).sort((a, b) => b.at - a.at);
+    let [count] = (await ask(counts.getAll())).filter((c) => !c.manual).sort((a, b) => b.at - a.at);
     if (!count) counts.add(count = { id: crypto.randomUUID(), name: 'Depo', at: Date.now() });
     const id = crypto.randomUUID();
     rows.add({ id, countId: count.id, at: Date.now(), floor, name: p.name, barcode, cases, units, caseSize,
@@ -179,7 +221,7 @@ const nextName = (day, list) => {
 // Günün son sayımı boş kaldıysa yenisi açılmaz, o kullanılır; yoksa her vazgeçişte boş sayım birikir.
 export const startCount = (day) => tx(['countRows', 'counts'], 'readwrite', async (rows, s) => {
   const list = await ask(s.getAll()), at = Date.now();
-  const last = list.reduce((a, b) => (a && a.at > b.at ? a : b), null);
+  const last = list.filter((c) => !c.manual).reduce((a, b) => (a && a.at > b.at ? a : b), null);
   if (last?.name.startsWith(`${day}, `) && !(await ask(rows.getAll())).some((r) => r.countId === last.id)) {
     s.put({ ...last, at });
     return last.id;
@@ -188,9 +230,43 @@ export const startCount = (day) => tx(['countRows', 'counts'], 'readwrite', asyn
   s.add({ id, name: nextName(day, list), at });
   return id;
 });
-export const removeCount = (id) => tx(['counts', 'countRows'], 'readwrite', async (counts, rows) => {
+// Sayımın eklediği mal stoktan da düşer. Bu sayım yüzünden geçersiz sayılmış eski satırlar yeniden geçerli olur,
+// yoksa o mal hem kattan hem stoktan kaybolurdu. Dönen kayıt restoreCount ile her şeyi geri getirir.
+export const removeCount = (id) => tx(LINKED, 'readwrite', async (products, rows, counts) => {
+  const [count, list] = await Promise.all([ask(counts.get(id)), ask(rows.getAll())]);
+  const own = list.filter((r) => r.countId === id), stocks = new Map();
+  for (const { applied } of own) {
+    if (applied) stocks.set(applied.barcode, (stocks.get(applied.barcode) ?? 0) + applied.units);
+  }
+  // Bir kısmı satılmış olabilir: stok eksiye düşmez, düşülmeyen kısım geri alırken hesaba katılır.
+  const kept = [];
+  for (const [barcode, units] of stocks) {
+    const p = await ask(products.get(barcode));
+    if (p?.stock == null) continue;
+    const stock = Math.max(Math.min(p.stock, 0), p.stock - units);
+    if (stock > p.stock - units) kept.push([barcode, stock - (p.stock - units)]);
+    products.put({ ...p, stock });
+  }
+  const replaced = new Set((count?.transfer?.changes ?? []).flatMap((c) => c.replaced ?? []).map((r) => r.id));
+  const revived = list.filter((r) => r.old && r.countId !== id && (r.oldBy === id || replaced.has(r.id)));
+  for (const r of revived) rows.put({ ...r, old: false });
+  for (const r of own) rows.delete(r.id);
   counts.delete(id);
-  for (const key of await ask(rows.index('countId').getAllKeys(id))) rows.delete(key);
+  await sync(products, rows, counts);
+  return { count, rows: own, revived: revived.map((r) => r.id), kept, changed: stocks.size };
+});
+export const restoreCount = ({ count, rows: own, revived, kept }) => tx(LINKED, 'readwrite', async (products, rows, counts) => {
+  counts.put(count);
+  for (const r of own) rows.put({ ...r, applied: null });
+  for (const id of revived) {
+    const r = await ask(rows.get(id));
+    if (r) rows.put({ ...r, old: true });
+  }
+  await sync(products, rows, counts);
+  for (const [barcode, units] of kept) {
+    const p = await ask(products.get(barcode));
+    if (p) products.put({ ...p, stock: p.stock - units });
+  }
 });
 
 // Satırları ürünlere bağlar ve stoğu satırlara göre düzeltir. Kaç kez çalışırsa çalışsın sonuç değişmez.
@@ -319,7 +395,7 @@ export const applyStock = (countId, changes) => tx(LINKED, 'readwrite', async (p
     const p = await ask(products.get(barcode));
     if (!p) continue;
     const replaced = others.filter((r) => r.applied.barcode === barcode);
-    for (const r of replaced) rows.put({ ...r, applied: null, old: true });
+    for (const r of replaced) rows.put({ ...r, applied: null, old: true, oldBy: countId });
     done.push({ barcode, name, from: p.stock ?? null, to, replaced: replaced.map(({ id, applied }) => ({ id, applied })) });
     products.put({ ...p, stock: to, updatedAt: Date.now() });
   }
@@ -354,14 +430,14 @@ export const undoStock = (countId, barcodes) => tx(LINKED, 'readwrite', async (p
 });
 
 // Yeniden sayılan malın eski satırları: stoktan düşer, kayıtta kalır.
-const setOld = (ids, old) => tx(LINKED, 'readwrite', async (products, rows, counts) => {
+const setOld = (ids, old, oldBy) => tx(LINKED, 'readwrite', async (products, rows, counts) => {
   for (const id of ids) {
     const r = await ask(rows.get(id));
-    if (r) rows.put({ ...r, old });
+    if (r) rows.put({ ...r, old, oldBy });
   }
   await sync(products, rows, counts);
 });
-export const supersedeRows = (ids) => setOld(ids, true);
+export const supersedeRows = (ids, countId) => setOld(ids, true, countId);
 export const reviveRows = (ids) => setOld(ids, false);
 
 /* Yedek */

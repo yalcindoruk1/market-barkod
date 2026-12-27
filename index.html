@@ -270,6 +270,7 @@
       <button type="button" id="edit-refetch" class="wide">Adı internetten al</button>
       <label for="edit-price">Satış fiyatı (TL)</label>
       <input id="edit-price" inputmode="decimal" autocomplete="off" placeholder="24,50">
+      <p id="edit-old-price" class="hint"></p>
       <a id="edit-market" class="market-link" target="_blank" rel="noopener noreferrer">Diğer marketlerde kaç lira?</a>
       <p class="hint gap">Aşağıdakiler isteğe bağlı.</p>
       <label for="edit-cost">Alış fiyatı (TL)</label>
@@ -282,6 +283,15 @@
         <div>
           <label for="edit-min">Kaça inince uyar</label>
           <input id="edit-min" inputmode="numeric" autocomplete="off">
+        </div>
+      </div>
+      <div id="edit-place" hidden>
+        <p id="edit-place-text" class="label"></p>
+        <div id="edit-floor" class="segments" role="group" aria-label="Hangi katta">
+          <button type="button" data-floor="1">1. kat</button>
+          <button type="button" data-floor="2">2. kat</button>
+          <button type="button" data-floor="3">3. kat</button>
+          <button type="button" data-floor="0">Bilmiyorum</button>
         </div>
       </div>
       <label for="edit-size">Bir kolide kaç adet</label>
