@@ -8,7 +8,7 @@
 //              payment: 'cash'|'card'|'credit', customerId|null, cancelledAt|null }
 // customers: { id, name, phone }
 // payments : { id, customerId, amountKurus, at }   (veresiye tahsilatı)
-// counts   : { id, name, at, transfer? }   (depo sayımı)
+// counts   : { id, name, at, transfer?, manual?, autoName? }   (depo sayımı; autoName: elle ad verilmeden önceki ad)
 //            transfer: { at, changes: [{ barcode, name, from|null, to, replaced: [{ id, applied }] }] }, geri alınabilen son stok aktarması
 // countRows: { id, countId, at, floor: 1|2|3, name, barcode|null, cases, units, caseSize|null, priceKurus|null,
 //              applied: { barcode, units }|null, noMatch?, received?, old?, oldBy?, manual? }
@@ -215,7 +215,7 @@ export const addCount = async (name) => {
 // Aynı gün açılan sayımlar karışmasın: "24 Aralık 2026, 2. sayım". Silinenin numarası yeniden dağıtılmaz ki
 // öbürlerinin adı değişmesin.
 const nextName = (day, list) => {
-  const used = list.map((c) => c.name).filter((n) => n.startsWith(`${day}, `)).map((n) => parseInt(n.slice(day.length + 2), 10) || 0);
+  const used = list.map((c) => c.autoName ?? c.name).filter((n) => n.startsWith(`${day}, `)).map((n) => parseInt(n.slice(day.length + 2), 10) || 0);
   return `${day}, ${Math.max(0, ...used) + 1}. sayım`;
 };
 // Günün son sayımı boş kaldıysa yenisi açılmaz, o kullanılır; yoksa her vazgeçişte boş sayım birikir.
@@ -229,6 +229,11 @@ export const startCount = (day) => tx(['countRows', 'counts'], 'readwrite', asyn
   const id = crypto.randomUUID();
   s.add({ id, name: nextName(day, list), at });
   return id;
+});
+// Boş ad, sayımı ilk adına döndürür.
+export const renameCount = (id, name) => tx(['counts'], 'readwrite', async (s) => {
+  const { autoName, ...c } = await ask(s.get(id)), first = autoName ?? c.name;
+  s.put(!name || name === first ? { ...c, name: first } : { ...c, name, autoName: first });
 });
 // Sayımın eklediği mal stoktan da düşer. Bu sayım yüzünden geçersiz sayılmış eski satırlar yeniden geçerli olur,
 // yoksa o mal hem kattan hem stoktan kaybolurdu. Dönen kayıt restoreCount ile her şeyi geri getirir.
@@ -274,7 +279,7 @@ async function sync(products, rows, counts) {
   const [ps, rs, cs] = await Promise.all([ask(products.getAll()), ask(rows.getAll()), ask(counts.getAll())]);
   // Numarasız eski adlar ("24 Aralık 2026 sayımı") açılış sırasıyla numaralanır.
   for (const c of cs.sort((a, b) => a.at - b.at)) {
-    const day = /^(\d+ \S+ \d{4}) sayımı$/.exec(c.name)?.[1];
+    const day = !c.autoName && /^(\d+ \S+ \d{4}) sayımı$/.exec(c.name)?.[1];
     if (day) { c.name = nextName(day, cs); counts.put(c); }
   }
   const byCode = new Map(ps.map((p) => [p.barcode, p]));

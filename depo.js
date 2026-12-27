@@ -1,4 +1,4 @@
-import { addCountRows, allProducts, applyStock, listCounts, photoKey, planStock, planUndo, removeCount, removeCountRows, restoreCount, saveCountRow, savePhoto, startCount, undoStock } from './store.js';
+import { addCountRows, allProducts, applyStock, listCounts, photoKey, planStock, planUndo, removeCount, removeCountRows, renameCount, restoreCount, saveCountRow, savePhoto, startCount, undoStock } from './store.js';
 import { formatPrice, formatSpan, formatTime, optionalCount, optionalPrice, priceInput } from './format.js';
 import { parseCount, quantityText, rowValue, totalUnits } from './sayim.js';
 import { learnLinks, matchProduct, nameKey, suggest, wordList } from './esles.js';
@@ -41,6 +41,7 @@ export async function drawDepo() {
       const li = el('li'), b = button('', () => { setOpen(c.id); drawDepo(); scrollTo(0, 0); });
       const left = el('span', 'item-name', c.name);
       const floors = [1, 2, 3].filter((f) => c.rows.some((r) => r.floor === f)).map((f) => `${f}.`);
+      if (c.autoName) left.append(el('span', 'code', c.autoName)); // hangi günün sayımı olduğu kaybolmasın
       left.append(el('span', 'code', `Saat ${countSpan(c)}`),
         el('span', 'code', `${c.rows.length} satır${floors.length ? `, ${floors.join(' ve ')} kat` : ''}`));
       b.append(left, el('span', 'item-price', formatPrice(sumValue(c.rows))));
@@ -71,7 +72,7 @@ export async function drawDepo() {
   openReceived = count.rows.filter((r) => r.received).length;
   $('stock-open').hidden = Boolean(count.manual); // sayım değil, yalnız fark; stok buna eşitlenmez
   $('count-name').textContent = count.name;
-  $('count-time').textContent = `Saat ${countSpan(count)}`;
+  $('count-time').textContent = `${count.autoName ? `${count.autoName}, saat` : 'Saat'} ${countSpan(count)}`;
   $('count-value').textContent = formatPrice(sumValue(rows));
   $('count-kinds').textContent = rows.length;
   $('count-missing').textContent = missing.length ? `(${missing.length})` : '';
@@ -91,6 +92,21 @@ async function startNew() {
   }
 }
 $('count-start').onclick = startNew;
+$('count-rename').onclick = async () => {
+  const count = (await listCounts()).find((c) => c.id === openId);
+  if (!count) return;
+  $('rename-name').value = count.name;
+  $('rename-name').placeholder = count.autoName ?? count.name;
+  showError('rename-error');
+  $('rename').showModal();
+  $('rename-name').select();
+};
+$('rename-form').onsubmit = async (e) => {
+  e.preventDefault();
+  if (!await saving('rename-error', () => renameCount(openId, $('rename-name').value.trim()))) return;
+  $('rename').close();
+  changed();
+};
 $('count-back').onclick = () => { setOpen(null); drawDepo(); };
 function setFloor(f) {
   floor = f;
@@ -455,7 +471,7 @@ $('count-export').onclick = async () => {
     ...count.rows.sort((a, b) => a.floor - b.floor || a.name.localeCompare(b.name, 'tr') || a.at - b.at).map((r) =>
       [r.floor, cell(r.name), num(r.cases), num(r.units), num(r.caseSize), num(totalUnits(r)), money(r.priceKurus), money(rowValue(r)), cell(formatTime(r.at))].join(';')),
     ['', cell('Toplam'), '', '', '', '', '', money(sumValue(count.rows)), ''].join(';')];
-  await shareFile(new File([`\ufeff${lines.join('\r\n')}`], `${count.name}.csv`, { type: 'text/csv' }));
+  await shareFile(new File([`\ufeff${lines.join('\r\n')}`], `${count.name.replace(/[\\/:*?"<>|]/g, '-')}.csv`, { type: 'text/csv' }));
 };
 
 /* Stoklara aktarma ve geri alma: önce neyin değişeceğini göster, sonra yaz */
