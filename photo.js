@@ -1,3 +1,4 @@
+import { fold } from './format.js';
 import { getPhoto } from './store.js';
 import { el } from './ui.js';
 
@@ -55,29 +56,43 @@ const SOURCES = [
   ['Open Beauty Facts', 'openbeautyfacts'], // kozmetik, temizlik
   ['Open Products Facts', 'openproductsfacts'], // diğer
 ];
+// Harf ve rakam dışını atar, Türkçe harfleri sadeleştirir: "Red Bull" = "Redbull", "Pınar" = "Pinar".
+const plain = (s) => fold(s).replace(/ı/g, 'i').normalize('NFD').replace(/[^\p{L}\d]/gu, '');
+const hasSize = (s) => /\d\s*(?:kg|gr?|ml|cl|litre|lt|l)(?!\p{L})/u.test(fold(s));
+// "Sade Patates Cipsi" + marka "Ruffles" + "125 g" -> "Ruffles Sade Patates Cipsi 125 g"
+export function fullName(name, brands, quantity) {
+  name = (name ?? '').trim();
+  if (/^\d+$/.test(name)) name = ''; // bazı kayıtlarda ad yerine barkod yazıyor
+  const list = (brands ?? '').split(',').map((b) => b.trim()).filter((b) => /\p{L}/u.test(b) && !hasSize(b));
+  let brand = list.some((b) => plain(name).includes(plain(b))) ? '' : list[0] ?? '';
+  if (brand.length > 3 && brand === brand.toLocaleUpperCase('tr')) {
+    brand = brand.toLocaleLowerCase('tr').replace(/(^|[\s-])\p{L}/gu, (c) => c.toLocaleUpperCase('tr'));
+  }
+  const size = (name || brand) && hasSize(quantity ?? '') && !hasSize(name) ? quantity.trim() : '';
+  return [brand, name, size].filter(Boolean).join(' ').slice(0, 120);
+}
 async function ask([source, host], barcode) {
   try {
-    const fields = 'product_name,product_name_tr,quantity,image_front_url';
+    const fields = 'product_name,product_name_tr,brands,quantity,image_front_url';
     const res = await fetch(`https://world.${host}.org/api/v2/product/${barcode}?fields=${fields}`,
       { signal: AbortSignal.timeout(6000) });
     if (!res.ok) return null;
     const { product } = await res.json();
     if (!product) return null;
-    let name = (product.product_name_tr || product.product_name || '').trim();
-    if (name && product.quantity && !name.includes(product.quantity)) name += ` ${product.quantity}`;
-    return { source, name: name.slice(0, 120), photoUrl: product.image_front_url || null };
+    const own = product.product_name_tr || product.product_name;
+    return { source, name: fullName(own, product.brands, product.quantity), partial: !own, photoUrl: product.image_front_url || null };
   } catch { return null; }
 }
-// Hepsine aynı anda sorar, adı bilen ilk kaynağı alır. Hiçbiri adı bilmiyorsa yalnız fotoğraf da işe yarar.
+// Hepsine aynı anda sorar, adı bilen ilk kaynağı alır. Hiçbiri adı bilmiyorsa yalnız marka ya da fotoğraf da işe yarar.
 export async function findOnline(barcode) {
   if (!/^(\d{8}|\d{13})$/.test(barcode) || barcode.startsWith('2') || !navigator.onLine) return null;
-  let photoOnly = null;
+  let partial = null;
   for (const answer of SOURCES.map((s) => ask(s, barcode))) {
     const found = await answer;
-    if (found?.name) return found;
-    if (found?.photoUrl) photoOnly ??= found;
+    if (found?.name && !found.partial) return found;
+    if (found?.name || found?.photoUrl) partial ??= found;
   }
-  return photoOnly;
+  return partial;
 }
 
 // Fotoğraf sunucusu bazen yavaş; ad beklemesin diye ayrı ve daha sabırlı iner.

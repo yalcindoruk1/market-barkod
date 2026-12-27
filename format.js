@@ -49,8 +49,20 @@ export const formatTime = (at) =>
 export const fold = (s) => s.toLocaleLowerCase('tr');
 
 // Market Fiyatı (TÜBİTAK) sayfasında bu ürünün araması. Yalnız bağlantı verilir: kullanım koşulları
-// fiyatların kopyalanmasını yasaklıyor. Site barkodla değil adla buluyor, ölçüyü "1.5 Lt" diye yazıyor.
-export function marketUrl(name) {
-  const q = name.trim().replace(/(\d+)(?:[.,](\d+))?\s*(?:litre|lt|l)(?![\p{L}\d])/giu, (_, a, b) => `${a}${b ? `.${b}` : ''} Lt`);
-  return `https://marketfiyati.org.tr/ara?q=${encodeURIComponent(q)}`;
+// fiyatların kopyalanmasını yasaklıyor. Site barkodla değil adla buluyor ve bütün kelimeleri arıyor:
+// "Ruffles Sade Patates Cipsi" hiç bulunmaz, çünkü orada adı "Ruffles Originals". Değişken kelimeler atılır.
+const LOOSE = new Set(['sade', 'klasik', 'orijinal', 'original', 'originals', 'patates', 'cips', 'cipsi', 'aromalı', 'tadında', 'gazlı', 'içecek', 'birlik']);
+// brandOnly: yalnız marka ve ölçü, "Ruffles 125 g"
+export function marketQuery(name, brandOnly = false) {
+  let size = '';
+  const words = name.replace(/(?<![\p{L}\d.,])(\d+)(?:[.,](\d+))?\s*(kg|gr?|ml|cl|litre|lt|l)(?![\p{L}\d])/iu, (_, a, b, unit) => {
+    size = `${a}${b ? `.${b}` : ''} ${/^l/i.test(unit) ? 'Lt' : unit}`;
+    return ' ';
+  }).split(/\s+/).filter((w) => /[\p{L}\d]/u.test(w));
+  let kept = words.filter((w) => !LOOSE.has(fold(w)));
+  if (!kept.length) kept = words;
+  // "Eti", "Red" gibi kısa ilk kelime tek başına çok şey bulur, ikincisi de eklenir.
+  if (brandOnly) kept = kept.slice(0, kept[0]?.length > 3 ? 1 : 2);
+  return [...kept, size].filter(Boolean).join(' ');
 }
+export const marketUrl = (query) => `https://marketfiyati.org.tr/ara?q=${encodeURIComponent(query)}`;

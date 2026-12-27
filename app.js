@@ -1,5 +1,5 @@
 import { allProducts, getPhoto, getProduct, syncDepo } from './store.js';
-import { fold, formatPrice, isLow, marketUrl, normalizeBarcode, stockText } from './format.js';
+import { fold, formatPrice, isLow, marketQuery, marketUrl, normalizeBarcode, stockText } from './format.js';
 import { thumb } from './photo.js';
 import { Scanner } from './scanner.js';
 import { openEditor, openReceive } from './editor.js';
@@ -91,11 +91,17 @@ function showResult(barcode, product, photo) {
   actions.append(action('cart', 'Sepete ekle', () => addToCart(product)),
     action('in', 'Mal geldi', () => openReceive(product)),
     action('edit', 'Düzenle', () => openEditor(barcode, product)));
-  const market = el('a', 'market-link', 'Diğer marketlerde kaç lira?');
-  market.href = marketUrl(product.name);
-  market.target = '_blank';
-  market.rel = 'noopener noreferrer';
-  card.append(top, el('p', 'price', formatPrice(product.priceKurus)), actions, market);
+  const market = (label, query, className) => {
+    const a = el('a', className, label);
+    a.href = marketUrl(query);
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    return a;
+  };
+  const query = marketQuery(product.name), brand = marketQuery(product.name, true);
+  card.append(top, el('p', 'price', formatPrice(product.priceKurus)), actions,
+    market('Diğer marketlerde kaç lira?', query, 'market-link'));
+  if (brand !== query) card.append(market(`Çıkmazsa “${brand}” ara`, brand, 'market-more'));
   if (product.costKurus != null) {
     // Müşteri görmesin diye alış fiyatı ancak dokununca açılır.
     const more = el('details');

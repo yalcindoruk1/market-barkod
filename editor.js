@@ -1,5 +1,5 @@
 import { getPhoto, receiveStock, removeCountRows, removeProduct, saveProduct } from './store.js';
-import { marketUrl, optionalCount, optionalPrice, parsePrice, priceInput } from './format.js';
+import { marketQuery, marketUrl, optionalCount, optionalPrice, parsePrice, priceInput } from './format.js';
 import { fetchPhoto, findOnline, shrinkPhoto } from './photo.js';
 import { quantityText, totalUnits } from './sayim.js';
 import { $, changed, confirmTap, markNew, press, saving, showError, toast } from './ui.js';
@@ -25,7 +25,7 @@ export async function openEditor(barcode, product) {
   $('edit-stock').value = product?.stock ?? '';
   $('edit-size').value = product?.caseSize ?? '';
   $('edit-min').value = product?.minStock ?? '';
-  $('edit-delete').hidden = !product;
+  $('edit-delete').hidden = $('edit-refetch').hidden = !product;
   $('edit-online').textContent = '';
   setPhoto(photo);
   showError('edit-error');
@@ -52,10 +52,21 @@ export async function openEditor(barcode, product) {
   report(Boolean(online));
 }
 $('editor').addEventListener('close', () => { editing = null; });
+// Kayıtlı ürünün adını değiştirir ama kaydetmez; beğenmeyen Vazgeç'e basar.
+$('edit-refetch').onclick = async () => {
+  const session = editing, note = $('edit-online');
+  note.textContent = 'Ürün adı internette aranıyor…';
+  const found = await findOnline(session.barcode);
+  if (editing !== session) return;
+  if (!found?.name) { note.textContent = 'İnternette bulunamadı.'; return; }
+  const same = $('edit-name').value.trim() === found.name;
+  $('edit-name').value = found.name;
+  note.textContent = same ? 'Ad zaten internettekiyle aynı.' : `Yeni ad ${found.source}’ten geldi. Doğruysa Kaydet’e bas.`;
+};
 // Ad internetten de gelebilir, o yüzden adres dokunulduğu anda kurulur.
 $('edit-market').onclick = (e) => {
   const name = $('edit-name').value.trim();
-  if (name) $('edit-market').href = marketUrl(name);
+  if (name) $('edit-market').href = marketUrl(marketQuery(name));
   else { e.preventDefault(); showError('edit-error', 'Önce ürünün adını yaz.'); $('edit-name').focus(); }
 };
 
